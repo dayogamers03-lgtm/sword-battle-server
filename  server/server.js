@@ -1,39 +1,29 @@
-
+ 
 import express from "express";
 import { createServer } from "http";
-import {
-  Server,
-  Room,
-  matchMaker
-} from "colyseus";
+import { Server } from "colyseus";
 import { WebSocketTransport } from "@colyseus/ws-transport";
-import {
-  Schema,
-  MapSchema,
-  defineTypes
-} from "@colyseus/schema";
+import { Room, Client } from "colyseus";
+import { Schema, MapSchema, type } from "@colyseus/schema";
 
-const app = express();
-app.use(express.json());
-
-class PlayerState extends Schema {
+class Player extends Schema {
   constructor() {
     super();
-    this.username = "Player";
     this.x = 0;
+    this.y = 0;
     this.z = 0;
     this.rotation = 0;
     this.hp = 100;
+    this.username = "Player";
   }
 }
 
-defineTypes(PlayerState, {
-  username: "string",
-  x: "number",
-  z: "number",
-  rotation: "number",
-  hp: "number"
-});
+type("number")(Player.prototype, "x");
+type("number")(Player.prototype, "y");
+type("number")(Player.prototype, "z");
+type("number")(Player.prototype, "rotation");
+type("number")(Player.prototype, "hp");
+type("string")(Player.prototype, "username");
 
 class GameState extends Schema {
   constructor() {
@@ -42,74 +32,80 @@ class GameState extends Schema {
   }
 }
 
-defineTypes(GameState, {
-  players: { map: PlayerState }
-});
+type({ map: Player })(GameState.prototype, "players");
 
 class PublicRoom extends Room {
+  maxClients = 10;
+
   onCreate() {
-    this.maxClients = 10;
     this.setState(new GameState());
 
     this.onMessage("move", (client, data) => {
       const player = this.state.players.get(client.sessionId);
-      if (!player || !data) return;
+      if (!player) return;
 
-      const x = Number(data.x);
-      const z = Number(data.z);
-      const rotation = Number(data.rotation);
+      if (
+        typeof data.x !== "number" ||
+        typeof data.z !== "number" ||
+        typeof data.rotation !== "number"
+      ) return;
 
-      if (![x, z, rotation].every(Number.isFinite)) return;
+      if (
+        !Number.isFinite(data.x) ||
+        !Number.isFinite(data.z) ||
+        !Number.isFinite(data.rotation)
+      ) return;
 
-      player.x = Math.max(-45, Math.min(45, x));
-      player.z = Math.max(-45, Math.min(45, z));
-      player.rotation = rotation;
+      player.x = Math.max(-45, Math.min(45, data.x));
+      player.z = Math.max(-45, Math.min(45, data.z));
+      player.rotation = data.rotation;
     });
 
-    this.onMessage("attack", (client, data) => {
+    this.onMessage("attack", (client) => {
       const attacker = this.state.players.get(client.sessionId);
-      const target = this.state.players.get(data?.targetId);
+      if (!attacker) return;
 
-      if (!attacker || !target || target.hp <= 0) return;
-      if (attacker === target) return;
+      for (const [id, target] of this.state.players) {
+        if (id === client.sessionId || target.hp <= 0) continue;
 
-      const distance = Math.hypot(
-        attacker.x - target.x,
-        attacker.z - target.z
-      );
+        const dx = target.x - attacker.x;
+        const dz = target.z - attacker.z;
 
-      if (distance > 3.5) return;
-
-      target.hp = Math.max(0, target.hp - 25);
-
-      this.broadcast("player-attacked", {
-        attacker: client.sessionId,
-        target: data.targetId,
-        hp: target.hp
-      });
+        if (Math.sqrt(dx * dx + dz * dz) <= 3.5) {
+          target.hp = Math.max(0, target.hp - 20);
+          break;
+        }
+      }
     });
   }
 
   onJoin(client, options) {
-    const player = new PlayerState();
+    const player = new Player();
 
-    const username = String(options?.username || "Player")
-      .replace(/[^a-zA-Z0-9_]/g, "")
-      .slice(0, 18);
-
-    player.username = username || "Player";
+    player.username =
+      typeof options.username === "string"
+        ? options.username.slice(0, 20)
+        : "Player";
 
     player.x = Math.random() * 8 - 4;
     player.z = Math.random() * 8 - 4;
 
     this.state.players.set(client.sessionId, player);
+    console.log(player.username + " masuk server");
   }
 
   onLeave(client) {
+    const player = this.state.players.get(client.sessionId);
+
+    if (player) {
+      console.log(player.username + " keluar server");
+    }
+
     this.state.players.delete(client.sessionId);
   }
 }
 
+const app = express();
 const httpServer = createServer(app);
 
 const gameServer = new Server({
@@ -120,40 +116,21 @@ const gameServer = new Server({
 
 gameServer.define("public", PublicRoom);
 
-let publicRoomId = null;
-
 app.get("/", (req, res) => {
-  res.send("Sword Battle 3D Multiplayer Server is running!");
-});
-
-app.get("/health", (req, res) => {
-  res.json({ status: "online" });
+  res.send("Sword Battle 3D Server berjalan!");
 });
 
 app.get("/server-info", (req, res) => {
   res.json({
-    name: "SERVER INDONESIA",
-    roomId: publicRoomId,
+    name: "Sword Battle 3D",
+    status: "online",
     maxPlayers: 10,
-    players: publicRoomId
-      ? gameServer
-      : null
+    room: "public"
   });
 });
 
 const PORT = process.env.PORT || 2567;
 
-async function startServer() {
-  await gameServer.listen(PORT);
+gameServer.listen(PORT);
 
-  const room = await matchMaker.createRoom("public", {});
-  publicRoomId = room.roomId;
-
-  console.log("Server berjalan di port:", PORT);
-  console.log("Public room:", publicRoomId);
-}
-
-startServer().catch(error => {
-  console.error("Gagal menjalankan server:", error);
-  process.exit(1);
-});
+console.log("Server berjalan di port " + PORT);
