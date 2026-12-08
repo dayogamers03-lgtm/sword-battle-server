@@ -1,8 +1,8 @@
  
 // ========================================
-// SWORD BATTLE 3D - GAME.JS
+// SWORD BATTLE 3D - MULTIPLAYER 2 PLAYER
+// Memerlukan config.js sebelum game.js
 // ========================================
-// Pastikan config.js dimuat sebelum game.js.
 
 let user = null, profile = null;
 let scene, camera, renderer, clock;
@@ -10,10 +10,14 @@ let player, enemy;
 let running = false, gameEnded = false;
 let playerHP = 100, enemyHP = 100;
 let attackCooldown = 0, enemyCooldown = 0;
-let attackAnim = 0, jumpVelocity = 0;
+let jumpVelocity = 0;
 let joystick = { x: 0, y: 0 };
 let arenaLimit = 45;
 let projectiles = [];
+let gameMode = "solo";
+let remotePlayers = {};
+let playerSlot = 0;
+let syncTimer = 0;
 
 let inventory = {
   skins: ["default"],
@@ -32,33 +36,35 @@ function expNeeded(level) {
 }
 
 function showScreen(id) {
-  ["authScreen", "menuScreen", "multiScreen", "gameScreen", "shopScreen"].forEach(x => {
-    $(x).classList.add("hidden");
-  });
-  $(id).classList.remove("hidden");
+  ["authScreen","menuScreen","multiScreen","gameScreen","shopScreen"]
+    .forEach(x => {
+      if ($(x)) $(x).classList.add("hidden");
+    });
+
+  if ($(id)) $(id).classList.remove("hidden");
 }
 
 // ========================================
-// DATA TOKO
+// TOKO
 // ========================================
 
 const shopCatalog = [
-  { id:"default", name:"Blue Knight", type:"skin", price:0, color:0x2879db, icon:"🔵" },
-  { id:"dark", name:"Dark Knight", type:"skin", price:100, color:0x292929, icon:"⚫" },
-  { id:"gold", name:"Golden Knight", type:"skin", price:200, color:0xffc928, icon:"🟡" },
-  { id:"ice", name:"Ice Knight", type:"skin", price:250, color:0x55dfff, icon:"❄️" },
-  { id:"forest", name:"Forest Knight", type:"skin", price:300, color:0x29964d, icon:"🌲" },
-  { id:"fire", name:"Fire Knight", type:"skin", price:400, color:0xe64b24, icon:"🔥" },
-  { id:"shadow", name:"Shadow Knight", type:"skin", price:500, color:0x542b80, icon:"🌑" },
-  { id:"samurai", name:"Samurai", type:"skin", price:600, color:0xb72d39, icon:"🥷" },
-  { id:"royal", name:"Royal Knight", type:"skin", price:700, color:0x8b65d6, icon:"👑" },
-  { id:"demon", name:"Demon Knight", type:"skin", price:850, color:0x9d1734, icon:"😈" },
-  { id:"diamond", name:"Diamond Knight", type:"skin", price:1000, color:0x75e9ef, icon:"💎" },
-  { id:"sword", name:"Pedang Besi", type:"weapon", price:0, icon:"⚔️" },
-  { id:"goldSword", name:"Pedang Emas", type:"weapon", price:250, icon:"🗡️" },
-  { id:"bow", name:"Busur Biasa", type:"weapon", price:300, icon:"🏹" },
-  { id:"fireBow", name:"Busur Api", type:"weapon", price:500, icon:"🔥" },
-  { id:"iceBow", name:"Busur Es", type:"weapon", price:650, icon:"❄️" }
+  {id:"default",name:"Blue Knight",type:"skin",price:0,color:0x2879db,icon:"🔵"},
+  {id:"dark",name:"Dark Knight",type:"skin",price:100,color:0x292929,icon:"⚫"},
+  {id:"gold",name:"Golden Knight",type:"skin",price:200,color:0xffc928,icon:"🟡"},
+  {id:"ice",name:"Ice Knight",type:"skin",price:250,color:0x55dfff,icon:"❄️"},
+  {id:"forest",name:"Forest Knight",type:"skin",price:300,color:0x29964d,icon:"🌲"},
+  {id:"fire",name:"Fire Knight",type:"skin",price:400,color:0xe64b24,icon:"🔥"},
+  {id:"shadow",name:"Shadow Knight",type:"skin",price:500,color:0x542b80,icon:"🌑"},
+  {id:"samurai",name:"Samurai",type:"skin",price:600,color:0xb72d39,icon:"🥷"},
+  {id:"royal",name:"Royal Knight",type:"skin",price:700,color:0x8b65d6,icon:"👑"},
+  {id:"demon",name:"Demon Knight",type:"skin",price:850,color:0x9d1734,icon:"😈"},
+  {id:"diamond",name:"Diamond Knight",type:"skin",price:1000,color:0x75e9ef,icon:"💎"},
+  {id:"sword",name:"Pedang Besi",type:"weapon",price:0,icon:"⚔️"},
+  {id:"goldSword",name:"Pedang Emas",type:"weapon",price:250,icon:"🗡️"},
+  {id:"bow",name:"Busur Biasa",type:"weapon",price:300,icon:"🏹"},
+  {id:"fireBow",name:"Busur Api",type:"weapon",price:500,icon:"🔥"},
+  {id:"iceBow",name:"Busur Es",type:"weapon",price:650,icon:"❄️"}
 ];
 
 // ========================================
@@ -74,10 +80,10 @@ if ($("authButton")) $("authButton").textContent = "MASUK";
 async function loadProfile() {
   if (!user) throw new Error("Akun belum tersedia.");
 
-  const { data, error } = await sb
+  const {data,error} = await sb
     .from("profiles")
     .select("*")
-    .eq("id", user.id)
+    .eq("id",user.id)
     .maybeSingle();
 
   if (error) throw error;
@@ -124,7 +130,7 @@ $("authButton").onclick = async () => {
   $("authMessage").textContent = "Memproses...";
 
   try {
-    const { data: sessionData, error: sessionError } =
+    const {data:sessionData,error:sessionError} =
       await sb.auth.getSession();
 
     if (sessionError) throw sessionError;
@@ -132,10 +138,8 @@ $("authButton").onclick = async () => {
     let currentUser = sessionData.session?.user || null;
 
     if (!currentUser) {
-      const { data, error } = await sb.auth.signInAnonymously({
-        options: {
-          data: { username, gender }
-        }
+      const {data,error} = await sb.auth.signInAnonymously({
+        options:{data:{username,gender}}
       });
 
       if (error) throw error;
@@ -144,51 +148,44 @@ $("authButton").onclick = async () => {
 
     user = currentUser;
 
-    const { data: ownProfile, error: ownError } = await sb
+    const {data:ownProfile,error:ownError} = await sb
       .from("profiles")
       .select("*")
-      .eq("id", user.id)
+      .eq("id",user.id)
       .maybeSingle();
 
     if (ownError) throw ownError;
 
     if (ownProfile) {
-      if (
-        ownProfile.username.toLowerCase() !== username.toLowerCase() ||
-        ownProfile.gender !== gender
-      ) {
-        const { data: updated, error: updateError } = await sb
-          .from("profiles")
-          .update({ username, gender })
-          .eq("id", user.id)
-          .select()
-          .single();
+      const {data:updated,error:updateError} = await sb
+        .from("profiles")
+        .update({username,gender})
+        .eq("id",user.id)
+        .select()
+        .single();
 
-        if (updateError) throw updateError;
-        profile = updated;
-      } else {
-        profile = ownProfile;
-      }
+      if (updateError) throw updateError;
+      profile = updated;
     } else {
-      const { data: existing, error: searchError } = await sb
+      const {data:existing,error:searchError} = await sb
         .from("profiles")
         .select("id,username")
-        .ilike("username", username)
+        .ilike("username",username)
         .maybeSingle();
 
       if (searchError) throw searchError;
       if (existing) throw new Error("Username sudah digunakan pemain lain.");
 
-      const { data: newProfile, error: insertError } = await sb
+      const {data:newProfile,error:insertError} = await sb
         .from("profiles")
         .insert({
-          id: user.id,
+          id:user.id,
           username,
           gender,
-          level: 1,
-          exp: 0,
-          coins: 0,
-          wins: 0
+          level:1,
+          exp:0,
+          coins:0,
+          wins:0
         })
         .select()
         .single();
@@ -199,12 +196,11 @@ $("authButton").onclick = async () => {
 
     loadInventory();
     updateProfileUI();
-
     $("authMessage").textContent = "";
     showScreen("menuScreen");
 
   } catch (e) {
-    console.error("Login error:", e);
+    console.error(e);
     $("authMessage").textContent = e.message;
   } finally {
     $("authButton").disabled = false;
@@ -215,7 +211,7 @@ $("authButton").onclick = async () => {
 // PULIHKAN SESI
 // ========================================
 
-sb.auth.getSession().then(async ({ data, error }) => {
+sb.auth.getSession().then(async ({data,error}) => {
   if (error) {
     console.error(error);
     return;
@@ -237,36 +233,13 @@ sb.auth.getSession().then(async ({ data, error }) => {
 });
 
 // ========================================
-// LOGOUT
-// ========================================
-
-$("logoutButton").onclick = async () => {
-  const yakin = confirm(
-    "Keluar dari akun? Akun anonim ini tidak bisa dipulihkan hanya dengan username."
-  );
-
-  if (!yakin) return;
-
-  await leaveMultiplayer();
-  await sb.auth.signOut();
-
-  user = null;
-  profile = null;
-
-  showScreen("authScreen");
-  $("username").value = "";
-  $("authMessage").textContent =
-    "Kamu sudah keluar. Sesi anonim lama tidak dapat dipulihkan hanya dengan username.";
-};
-
-// ========================================
-// INVENTARIS DAN KOIN
+// INVENTARIS
 // ========================================
 
 function saveInventory() {
   if (!user) return;
 
-  localStorage.setItem("swordInventory_" + user.id, JSON.stringify({
+  localStorage.setItem("swordInventory_" + user.id,JSON.stringify({
     inventory,
     equippedSkin,
     equippedWeapon,
@@ -282,27 +255,21 @@ function loadInventory() {
 
   if (saved) {
     try {
-      const data = JSON.parse(saved);
-
-      inventory = data.inventory || {
-        skins: ["default"],
-        weapons: ["sword"]
-      };
-
-      equippedSkin = data.equippedSkin || "default";
-      equippedWeapon = data.equippedWeapon || "sword";
-      shopWallet = Number(data.shopWallet ?? profile.coins);
-      lastProfileCoins = Number(data.lastProfileCoins ?? profile.coins);
+      const d = JSON.parse(saved);
+      inventory = d.inventory || {skins:["default"],weapons:["sword"]};
+      equippedSkin = d.equippedSkin || "default";
+      equippedWeapon = d.equippedWeapon || "sword";
+      shopWallet = Number(d.shopWallet ?? profile.coins);
+      lastProfileCoins = Number(d.lastProfileCoins ?? profile.coins);
     } catch (e) {
-      console.error("Inventaris rusak:", e);
-      inventory = { skins:["default"], weapons:["sword"] };
+      inventory = {skins:["default"],weapons:["sword"]};
       equippedSkin = "default";
       equippedWeapon = "sword";
       shopWallet = Number(profile.coins || 0);
       lastProfileCoins = Number(profile.coins || 0);
     }
   } else {
-    inventory = { skins:["default"], weapons:["sword"] };
+    inventory = {skins:["default"],weapons:["sword"]};
     equippedSkin = "default";
     equippedWeapon = "sword";
     shopWallet = Number(profile.coins || 0);
@@ -332,9 +299,7 @@ function syncShopWallet() {
     const oldCoins = Number(lastProfileCoins || 0);
     const newCoins = Number(profile.coins || 0);
 
-    if (newCoins > oldCoins) {
-      shopWallet += newCoins - oldCoins;
-    }
+    if (newCoins > oldCoins) shopWallet += newCoins - oldCoins;
 
     lastProfileCoins = newCoins;
     saveInventory();
@@ -349,7 +314,6 @@ function syncShopWallet() {
 
 function showShop() {
   if (!profile) return;
-
   loadInventory();
   syncShopWallet();
   renderShop();
@@ -386,12 +350,9 @@ function renderShop() {
     type.textContent = item.type === "skin" ? "SKIN" : "SENJATA";
 
     const button = document.createElement("button");
-
     button.textContent = equipped
       ? "DIGUNAKAN"
-      : owned
-        ? "PAKAI"
-        : "BELI " + item.price + " KOIN";
+      : owned ? "PAKAI" : "BELI " + item.price + " KOIN";
 
     button.disabled = equipped;
 
@@ -406,37 +367,30 @@ function renderShop() {
 
         shopWallet -= item.price;
 
-        if (item.type === "skin") {
-          inventory.skins.push(item.id);
-        } else {
-          inventory.weapons.push(item.id);
-        }
+        if (item.type === "skin") inventory.skins.push(item.id);
+        else inventory.weapons.push(item.id);
       }
 
-      if (item.type === "skin") {
-        equippedSkin = item.id;
-      } else {
-        equippedWeapon = item.id;
-      }
+      if (item.type === "skin") equippedSkin = item.id;
+      else equippedWeapon = item.id;
 
       saveInventory();
       renderShop();
     };
 
-    card.append(preview, name, type, button);
+    card.append(preview,name,type,button);
     container.appendChild(card);
   });
 }
 
 $("shopButton").onclick = showShop;
-
 $("closeShop").onclick = () => {
   updateProfileUI();
   showScreen("menuScreen");
 };
 
 // ========================================
-// MEMBUAT KARAKTER
+// KARAKTER
 // ========================================
 
 function makeKnight(color) {
@@ -444,21 +398,21 @@ function makeKnight(color) {
 
   const mat = new THREE.MeshStandardMaterial({
     color,
-    roughness: .65,
-    metalness: .25
+    roughness:.65,
+    metalness:.25
   });
 
   const dark = new THREE.MeshStandardMaterial({
-    color: 0x263344,
-    metalness: .5,
-    roughness: .4
+    color:0x263344,
+    metalness:.5,
+    roughness:.4
   });
 
-  const skin = new THREE.MeshStandardMaterial({ color:0xd7a17c });
+  const skin = new THREE.MeshStandardMaterial({color:0xd7a17c});
 
-  function part(parent, geo, material, x, y, z) {
-    const m = new THREE.Mesh(geo, material);
-    m.position.set(x, y, z);
+  function part(parent,geo,material,x,y,z) {
+    const m = new THREE.Mesh(geo,material);
+    m.position.set(x,y,z);
     m.castShadow = true;
     parent.add(m);
     return m;
@@ -468,15 +422,9 @@ function makeKnight(color) {
   body.position.y = 1.4;
   group.add(body);
 
-  part(body, new THREE.BoxGeometry(.85,1,.48), mat, 0,0,0);
-
-  const head = part(
-    body,
-    new THREE.SphereGeometry(.32,16,16),
-    mat, 0,.75,0
-  );
-
-  part(body, new THREE.BoxGeometry(.12,.1,.1), skin, 0,.73,.28);
+  part(body,new THREE.BoxGeometry(.85,1,.48),mat,0,0,0);
+  part(body,new THREE.SphereGeometry(.32,16,16),mat,0,.75,0);
+  part(body,new THREE.BoxGeometry(.12,.1,.1),skin,0,.73,.28);
 
   const leftLeg = new THREE.Group();
   leftLeg.position.set(-.22,-.5,0);
@@ -508,22 +456,18 @@ function makeKnight(color) {
       roughness:.2
     })
   );
-
   blade.position.y = .65;
   sword.add(blade);
 
   const guard = new THREE.Mesh(
-    new THREE.BoxGeometry(.42,.09,.12),
-    dark
+    new THREE.BoxGeometry(.42,.09,.12),dark
   );
-
   sword.add(guard);
 
   const handle = new THREE.Mesh(
     new THREE.BoxGeometry(.11,.35,.11),
-    new THREE.MeshStandardMaterial({ color:0x80502b })
+    new THREE.MeshStandardMaterial({color:0x80502b})
   );
-
   handle.position.y = -.18;
   sword.add(handle);
 
@@ -532,43 +476,34 @@ function makeKnight(color) {
 
   const bow = new THREE.Group();
 
-  const bowMaterial = new THREE.MeshStandardMaterial({
-    color:0x9b572b,
-    metalness:.35,
-    roughness:.5
-  });
-
   const bowCurve = new THREE.Mesh(
     new THREE.TorusGeometry(.48,.045,8,24,Math.PI),
-    bowMaterial
+    new THREE.MeshStandardMaterial({color:0x9b572b})
   );
 
-  bowCurve.rotation.z = Math.PI / 2;
+  bowCurve.rotation.z = Math.PI/2;
   bow.add(bowCurve);
 
   const bowString = new THREE.Mesh(
     new THREE.CylinderGeometry(.012,.012,.9,6),
-    new THREE.MeshStandardMaterial({ color:0xffffff })
+    new THREE.MeshStandardMaterial({color:0xffffff})
   );
 
   bowString.position.x = .02;
   bow.add(bowString);
-
   bow.position.set(.05,-.35,.2);
-  bow.rotation.z = Math.PI / 2;
+  bow.rotation.z = Math.PI/2;
   rightArm.add(bow);
   bow.visible = false;
 
   group.userData.sword = sword;
   group.userData.bow = bow;
   group.userData.body = body;
-  group.userData.head = head;
   group.userData.leftLeg = leftLeg;
   group.userData.rightLeg = rightLeg;
   group.userData.leftArm = leftArm;
   group.userData.rightArm = rightArm;
-
-  group.userData.walkTime = Math.random() * 5;
+  group.userData.walkTime = 0;
   group.userData.attackAnim = 0;
   group.userData.hitAnim = 0;
   group.userData.dead = false;
@@ -577,45 +512,71 @@ function makeKnight(color) {
   return group;
 }
 
-// ========================================
-// ANIMASI KARAKTER
-// ========================================
+function animateKnight(c,dt,moving) {
+  if (!c) return;
 
-function animateKnight(character, dt, moving) {
-  if (!character) return;
-
-  const data = character.userData;
-  data.walkTime += dt * (moving ? 10 : 2);
+  const d = c.userData;
+  d.walkTime += dt * (moving ? 10 : 2);
 
   const swing = moving
-    ? Math.sin(data.walkTime) * .65
-    : Math.sin(data.walkTime) * .035;
+    ? Math.sin(d.walkTime)*.65
+    : Math.sin(d.walkTime)*.035;
 
-  data.leftLeg.rotation.x = swing;
-  data.rightLeg.rotation.x = -swing;
-  data.leftArm.rotation.x = -swing * .7;
-  data.rightArm.rotation.x = swing * .7;
+  d.leftLeg.rotation.x = swing;
+  d.rightLeg.rotation.x = -swing;
+  d.leftArm.rotation.x = -swing*.7;
+  d.rightArm.rotation.x = swing*.7;
 
-  data.body.position.y =
-    1.4 + (moving ? Math.abs(Math.sin(data.walkTime * 2)) * .06 : 0);
+  d.body.position.y = 1.4 +
+    (moving ? Math.abs(Math.sin(d.walkTime*2))*.06 : 0);
 
-  if (data.attackAnim > 0) {
-    data.attackAnim = Math.max(0,data.attackAnim-dt);
-    const progress = 1-data.attackAnim/.42;
-    const swingAttack = Math.sin(progress*Math.PI);
-    data.rightArm.rotation.x = -swingAttack*2;
-    data.rightArm.rotation.z = -swingAttack;
+  if (d.attackAnim > 0) {
+    d.attackAnim = Math.max(0,d.attackAnim-dt);
+    const p = 1-d.attackAnim/.42;
+    const s = Math.sin(p*Math.PI);
+    d.rightArm.rotation.x = -s*2;
+    d.rightArm.rotation.z = -s;
   } else {
-    data.rightArm.rotation.z = 0;
+    d.rightArm.rotation.z = 0;
   }
 
-  if (data.hitAnim > 0) {
-    data.hitAnim = Math.max(0,data.hitAnim-dt);
-    const hitProgress = data.hitAnim/.2;
-    data.body.rotation.z = Math.sin(hitProgress*Math.PI)*.3;
-  } else if (!data.dead) {
-    data.body.rotation.z = 0;
+  if (d.hitAnim > 0) {
+    d.hitAnim = Math.max(0,d.hitAnim-dt);
+    d.body.rotation.z = Math.sin(d.hitAnim/.2*Math.PI)*.3;
+  } else if (!d.dead) {
+    d.body.rotation.z = 0;
   }
+}
+
+// ========================================
+// LABEL PLAYER DI ATAS KARAKTER
+// ========================================
+
+function makeNameTag(text,color) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 128;
+
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "rgba(0,0,0,0.7)";
+  ctx.fillRect(10,10,492,108);
+
+  ctx.font = "bold 58px Arial";
+  ctx.textAlign = "center";
+  ctx.fillStyle = color;
+  ctx.fillText(text,256,85);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  const material = new THREE.SpriteMaterial({
+    map:texture,
+    transparent:true
+  });
+
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.set(3.4,.85,1);
+  sprite.position.y = 3.5;
+
+  return sprite;
 }
 
 // ========================================
@@ -625,7 +586,7 @@ function animateKnight(character, dt, moving) {
 function createArena() {
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(110,110),
-    new THREE.MeshStandardMaterial({ color:0x45634c })
+    new THREE.MeshStandardMaterial({color:0x45634c})
   );
 
   ground.rotation.x = -Math.PI/2;
@@ -634,16 +595,14 @@ function createArena() {
 
   const floor = new THREE.Mesh(
     new THREE.CircleGeometry(22,64),
-    new THREE.MeshStandardMaterial({ color:0x77736b })
+    new THREE.MeshStandardMaterial({color:0x77736b})
   );
 
   floor.rotation.x = -Math.PI/2;
   floor.position.y = .02;
   scene.add(floor);
 
-  const grid = new THREE.GridHelper(110,55,0x657b68,0x526752);
-  grid.position.y = .035;
-  scene.add(grid);
+  scene.add(new THREE.GridHelper(110,55,0x657b68,0x526752));
 
   for (let i=0;i<28;i++) {
     const a = i/28*Math.PI*2;
@@ -653,7 +612,7 @@ function createArena() {
 
     const trunk = new THREE.Mesh(
       new THREE.CylinderGeometry(.25,.4,h,7),
-      new THREE.MeshStandardMaterial({ color:0x65452c })
+      new THREE.MeshStandardMaterial({color:0x65452c})
     );
 
     trunk.position.y = h/2;
@@ -661,12 +620,11 @@ function createArena() {
 
     const leaves = new THREE.Mesh(
       new THREE.ConeGeometry(1.8,4,7),
-      new THREE.MeshStandardMaterial({ color:0x28583c })
+      new THREE.MeshStandardMaterial({color:0x28583c})
     );
 
     leaves.position.y = h+1.5;
     tree.add(leaves);
-
     tree.position.set(Math.cos(a)*r,0,Math.sin(a)*r);
     scene.add(tree);
   }
@@ -681,100 +639,129 @@ function createArena() {
 }
 
 // ========================================
-// MULAI GAME AI
+// THREE SETUP
 // ========================================
 
-function startGame() {
+function setupThree() {
+  if (renderer) return;
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x91b5d0);
+  scene.fog = new THREE.Fog(0x91b5d0,45,105);
+
+  camera = new THREE.PerspectiveCamera(
+    65,innerWidth/innerHeight,.1,180
+  );
+
+  renderer = new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+  renderer.setSize(innerWidth,innerHeight);
+  renderer.shadowMap.enabled = true;
+
+  $("gameCanvas").appendChild(renderer.domElement);
+
+  clock = new THREE.Clock();
+  createArena();
+  animate();
+}
+
+// ========================================
+// MULAI GAME SOLO ATAU MABAR
+// ========================================
+
+function startGame(mode="solo") {
   if (!profile) return;
 
+  gameMode = mode;
   $("result").classList.add("hidden");
   $("message").textContent = "";
-  $("gameScreen").classList.remove("hidden");
-  $("menuScreen").classList.add("hidden");
-  $("multiScreen").classList.add("hidden");
+  showScreen("gameScreen");
 
   loadInventory();
-
-  if (!renderer) {
-    scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x91b5d0);
-    scene.fog = new THREE.Fog(0x91b5d0,45,105);
-
-    camera = new THREE.PerspectiveCamera(
-      65,innerWidth/innerHeight,.1,180
-    );
-
-    renderer = new THREE.WebGLRenderer({ antialias:true });
-    renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
-    renderer.setSize(innerWidth,innerHeight);
-    renderer.shadowMap.enabled = true;
-
-    $("gameCanvas").appendChild(renderer.domElement);
-
-    clock = new THREE.Clock();
-    createArena();
-    animate();
-  }
+  setupThree();
 
   if (player) scene.remove(player);
   if (enemy) scene.remove(enemy);
+
+  Object.values(remotePlayers).forEach(r => scene.remove(r.mesh));
+  remotePlayers = {};
 
   projectiles.forEach(p => scene.remove(p.mesh));
   projectiles = [];
 
   const selectedSkin = shopCatalog.find(
-    item => item.id === equippedSkin && item.type === "skin"
+    i => i.id===equippedSkin && i.type==="skin"
   );
 
-  player = makeKnight(selectedSkin ? selectedSkin.color : 0x2879db);
-  enemy = makeKnight(0xa52d36);
+  const color = selectedSkin ? selectedSkin.color : 0x2879db;
+  player = makeKnight(color);
 
   const usingBow = ["bow","fireBow","iceBow"].includes(equippedWeapon);
 
   player.userData.sword.visible = !usingBow;
   player.userData.bow.visible = usingBow;
 
-  if (equippedWeapon === "goldSword") {
+  if (equippedWeapon==="goldSword") {
     player.userData.sword.children[0].material.color.set(0xffd700);
   }
 
-  if (equippedWeapon === "fireBow") {
+  if (equippedWeapon==="fireBow") {
     player.userData.bow.children[0].material.color.set(0xff4515);
   }
 
-  if (equippedWeapon === "iceBow") {
+  if (equippedWeapon==="iceBow") {
     player.userData.bow.children[0].material.color.set(0x55ddff);
   }
 
   $("attackButton").classList.toggle("hidden",usingBow);
   $("shootButton").classList.toggle("hidden",!usingBow);
 
-  player.position.set(0,0,5);
-  enemy.position.set(0,0,-5);
-  player.rotation.y = Math.PI;
+  if (gameMode==="multi") {
+    player.position.set(0,0,playerSlot===1 ? 5 : -5);
+    player.rotation.y = playerSlot===1 ? Math.PI : 0;
 
-  scene.add(player,enemy);
+    player.add(makeNameTag(
+      "PLAYER "+playerSlot,
+      playerSlot===1 ? "#55aaff" : "#ff7777"
+    ));
+
+    enemy = null;
+
+    $("playerName").textContent = "PLAYER "+playerSlot;
+    $("enemyName").textContent = "LAWAN";
+    $("message").textContent = "MABAR ONLINE";
+  } else {
+    player.position.set(0,0,5);
+    player.rotation.y = Math.PI;
+
+    enemy = makeKnight(0xa52d36);
+    enemy.position.set(0,0,-5);
+    scene.add(enemy);
+
+    playerHP = 100;
+    const difficulty = 1+Math.min(profile.wins,30)*.08;
+    enemyHP = Math.round(100*difficulty);
+
+    enemy.userData.speed = 1.6+Math.min(profile.wins,30)*.055;
+    enemy.userData.damage = 8+Math.min(profile.wins,30)*.5;
+
+    $("playerName").textContent = profile.username;
+    $("enemyName").textContent = "AI LEVEL "+(profile.wins+1);
+  }
+
+  scene.add(player);
 
   playerHP = 100;
-
-  const difficulty = 1+Math.min(profile.wins,30)*.08;
-  enemyHP = Math.round(100*difficulty);
-
-  enemy.userData.speed = 1.6+Math.min(profile.wins,30)*.055;
-  enemy.userData.damage = 8+Math.min(profile.wins,30)*.5;
+  if (gameMode==="multi") enemyHP = 100;
 
   attackCooldown = 0;
   enemyCooldown = 0;
-  attackAnim = 0;
   jumpVelocity = 0;
   gameEnded = false;
   running = true;
 
   stopJoy();
   updateHealth();
-
-  $("playerName").textContent = profile.username;
-  $("enemyName").textContent = "AI LEVEL "+(profile.wins+1);
 }
 
 // ========================================
@@ -782,14 +769,311 @@ function startGame() {
 // ========================================
 
 function updateHealth() {
-  $("playerHP").style.width = Math.max(0,playerHP)+"%";
+  if (!$("playerHP")) return;
 
-  $("enemyHP").style.width =
-    Math.max(0,enemyHP /
-    Math.max(100,100+Math.min(profile.wins,30)*8)*100)+"%";
+  $("playerHP").style.width = Math.max(0,playerHP)+"%";
+  $("enemyHP").style.width = Math.max(0,enemyHP)+"%";
 
   $("playerHPText").textContent = Math.max(0,Math.ceil(playerHP))+" HP";
   $("enemyHPText").textContent = Math.max(0,Math.ceil(enemyHP))+" HP";
+}
+
+// ========================================
+// MULTIPLAYER
+// ========================================
+
+const MP = {
+  channel:null,
+  active:false,
+  connecting:false,
+  playerId:null,
+  slot:0
+};
+
+function mpMessage(msg) {
+  if ($("roomMessage")) $("roomMessage").textContent = msg;
+}
+
+async function joinMultiplayer() {
+  if (!user || !profile) {
+    alert("Silakan login terlebih dahulu!");
+    return;
+  }
+
+  if (MP.active || MP.connecting) return;
+
+  MP.connecting = true;
+  MP.playerId = user.id;
+  mpMessage("Mencari slot pemain...");
+
+  try {
+    const {data:slot,error} = await sb.rpc("join_game_server");
+
+    if (error) throw error;
+
+    MP.slot = Number(slot);
+    playerSlot = MP.slot;
+
+    if (MP.slot!==1 && MP.slot!==2) {
+      throw new Error("Nomor pemain dari server tidak valid.");
+    }
+
+    mpMessage("Slot PLAYER "+MP.slot+" didapat. Menghubungkan...");
+
+    const channel = sb.channel("sword-battle-main",{
+      config:{
+        broadcast:{self:false},
+        presence:{key:user.id}
+      }
+    });
+
+    MP.channel = channel;
+
+    channel
+      .on("broadcast",{event:"position"},({payload}) => {
+        if (!payload || payload.id===MP.playerId) return;
+        receivePlayerPosition(payload);
+      })
+      .on("broadcast",{event:"attack"},({payload}) => {
+        if (!payload || payload.id===MP.playerId) return;
+        receivePlayerAttack(payload);
+      })
+      .on("broadcast",{event:"leave"},({payload}) => {
+        if (!payload) return;
+        removeRemotePlayer(payload.id);
+      })
+      .on("presence",{event:"sync"},() => {
+        const state = channel.presenceState();
+        const onlineIds = Object.keys(state);
+
+        Object.keys(remotePlayers).forEach(id => {
+          if (!onlineIds.includes(id)) removeRemotePlayer(id);
+        });
+      });
+
+    channel.subscribe(async status => {
+      if (status==="SUBSCRIBED") {
+        try {
+          await channel.track({
+            id:user.id,
+            username:profile.username,
+            slot:MP.slot
+          });
+
+          MP.active = true;
+          MP.connecting = false;
+
+          mpMessage("Server online • PLAYER "+MP.slot);
+          startGame("multi");
+          sendMyPosition();
+
+        } catch (e) {
+          console.error(e);
+          mpMessage("Gagal masuk server: "+e.message);
+          await leaveMultiplayer();
+        }
+      }
+
+      if (status==="CHANNEL_ERROR" || status==="TIMED_OUT") {
+        MP.active = false;
+        MP.connecting = false;
+        mpMessage("Gagal terhubung ke server.");
+        releaseServerSlot();
+      }
+
+      if (status==="CLOSED") {
+        MP.active = false;
+        MP.connecting = false;
+      }
+    });
+
+  } catch (e) {
+    console.error("Multiplayer error:",e);
+    MP.connecting = false;
+    MP.active = false;
+
+    if (String(e.message).includes("SERVER PENUH")) {
+      mpMessage("SERVER PENUH • Maksimal 2 pemain");
+    } else {
+      mpMessage("Gagal masuk: "+e.message);
+    }
+  }
+}
+
+async function releaseServerSlot() {
+  try {
+    await sb.rpc("leave_game_server");
+  } catch (e) {
+    console.error("Gagal melepas slot:",e);
+  }
+}
+
+async function leaveMultiplayer() {
+  if (MP.channel && MP.active) {
+    try {
+      await MP.channel.send({
+        type:"broadcast",
+        event:"leave",
+        payload:{id:MP.playerId}
+      });
+    } catch (e) {}
+  }
+
+  if (MP.channel) {
+    try {
+      await sb.removeChannel(MP.channel);
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  await releaseServerSlot();
+
+  MP.channel = null;
+  MP.active = false;
+  MP.connecting = false;
+  MP.slot = 0;
+  playerSlot = 0;
+
+  Object.keys(remotePlayers).forEach(removeRemotePlayer);
+  remotePlayers = {};
+
+  mpMessage("");
+}
+
+function receivePlayerPosition(p) {
+  if (!p || !p.id || !scene || gameMode!=="multi") return;
+
+  let r = remotePlayers[p.id];
+
+  if (!r) {
+    const color = Number(p.slot)===1 ? 0x2879db : 0xa52d36;
+    const mesh = makeKnight(color);
+
+    mesh.add(makeNameTag(
+      "PLAYER "+(p.slot || "?"),
+      Number(p.slot)===1 ? "#55aaff" : "#ff7777"
+    ));
+
+    scene.add(mesh);
+
+    r = {
+      mesh,
+      username:p.username || "Pemain",
+      slot:p.slot || 0,
+      hp:100
+    };
+
+    remotePlayers[p.id] = r;
+  }
+
+  r.mesh.position.set(p.x || 0,p.y || 0,p.z || 0);
+  r.mesh.rotation.y = Number(p.rotation || 0);
+  r.username = p.username || r.username;
+  r.slot = p.slot || r.slot;
+  r.hp = Number(p.hp ?? 100);
+
+  enemyHP = r.hp;
+  updateHealth();
+
+  if ($("enemyName")) {
+    $("enemyName").textContent = "PLAYER "+r.slot;
+  }
+}
+
+function removeRemotePlayer(id) {
+  const r = remotePlayers[id];
+  if (!r) return;
+
+  if (scene) scene.remove(r.mesh);
+  delete remotePlayers[id];
+
+  if (gameMode==="multi") {
+    enemyHP = 100;
+    updateHealth();
+
+    if ($("enemyName")) $("enemyName").textContent = "MENUNGGU PEMAIN";
+    if ($("message")) $("message").textContent = "Teman keluar dari server.";
+  }
+}
+
+function sendMyPosition() {
+  if (!MP.active || !MP.channel || !player || !running) return;
+
+  MP.channel.send({
+    type:"broadcast",
+    event:"position",
+    payload:{
+      id:MP.playerId,
+      username:profile.username,
+      slot:MP.slot,
+      x:player.position.x,
+      y:player.position.y,
+      z:player.position.z,
+      rotation:player.rotation.y,
+      hp:playerHP
+    }
+  });
+}
+
+// ========================================
+// SERANGAN MULTIPLAYER
+// ========================================
+
+function sendMultiplayerAttack() {
+  if (!MP.active || !MP.channel || !player) return;
+
+  MP.channel.send({
+    type:"broadcast",
+    event:"attack",
+    payload:{
+      id:MP.playerId,
+      x:player.position.x,
+      z:player.position.z,
+      rotation:player.rotation.y,
+      weapon:equippedWeapon
+    }
+  });
+}
+
+function receivePlayerAttack(p) {
+  if (!p || !player || !running || gameMode!=="multi") return;
+
+  const dx = player.position.x-p.x;
+  const dz = player.position.z-p.z;
+  const dist = Math.hypot(dx,dz);
+
+  const direction = Math.atan2(dx,dz);
+  const diff = Math.atan2(
+    Math.sin(direction-p.rotation),
+    Math.cos(direction-p.rotation)
+  );
+
+  const bow = ["bow","fireBow","iceBow"].includes(p.weapon);
+
+  let hit = false;
+
+  if (bow) {
+    hit = dist < 22 && Math.abs(diff)<.28;
+  } else {
+    hit = dist < 3.8 && Math.abs(diff)<1.35;
+  }
+
+  if (!hit) return;
+
+  const damage = p.weapon==="fireBow" ? 30 :
+    p.weapon==="iceBow" ? 25 :
+    p.weapon==="bow" ? 22 : 25;
+
+  playerHP = Math.max(0,playerHP-damage);
+  player.userData.hitAnim = .2;
+
+  $("message").textContent = "KAMU TERKENA SERANGAN!";
+  updateHealth();
+
+  if (playerHP<=0) {
+    loseGame();
+  }
 }
 
 // ========================================
@@ -805,8 +1089,15 @@ function playerAttack() {
   }
 
   attackCooldown = .55;
-  attackAnim = .42;
   player.userData.attackAnim = .42;
+
+  if (gameMode==="multi") {
+    sendMultiplayerAttack();
+    $("message").textContent = "MENYERANG!";
+    return;
+  }
+
+  if (!enemy) return;
 
   const dx = enemy.position.x-player.position.x;
   const dz = enemy.position.z-player.position.z;
@@ -814,7 +1105,6 @@ function playerAttack() {
 
   if (dist<3.5) {
     const dir = Math.atan2(dx,dz);
-
     const diff = Math.atan2(
       Math.sin(dir-player.rotation.y),
       Math.cos(dir-player.rotation.y)
@@ -823,14 +1113,6 @@ function playerAttack() {
     if (Math.abs(diff)<1.35) {
       enemyHP -= 25;
       enemy.userData.hitAnim = .2;
-      $("message").textContent = "TEBAS!";
-
-      setTimeout(() => {
-        if ($("message").textContent==="TEBAS!") {
-          $("message").textContent="";
-        }
-      },300);
-
       updateHealth();
 
       if (enemyHP<=0) {
@@ -843,7 +1125,7 @@ function playerAttack() {
 }
 
 // ========================================
-// TEMBAK PANAH
+// PANAH
 // ========================================
 
 function shootArrow() {
@@ -851,6 +1133,12 @@ function shootArrow() {
 
   attackCooldown = .75;
   player.userData.attackAnim = .3;
+
+  if (gameMode==="multi") {
+    sendMultiplayerAttack();
+    $("message").textContent = "🏹 MENEMBAK!";
+    return;
+  }
 
   const direction = new THREE.Vector3(
     Math.sin(player.rotation.y),
@@ -905,19 +1193,7 @@ function shootArrow() {
     damage:equippedWeapon==="fireBow" ? 30 :
       equippedWeapon==="iceBow" ? 25 : 22
   });
-
-  $("message").textContent = "🏹 TEMBAK!";
-
-  setTimeout(() => {
-    if ($("message").textContent==="🏹 TEMBAK!") {
-      $("message").textContent="";
-    }
-  },250);
 }
-
-// ========================================
-// UPDATE ANAK PANAH
-// ========================================
 
 function updateProjectiles(dt) {
   for (let i=projectiles.length-1;i>=0;i--) {
@@ -926,18 +1202,14 @@ function updateProjectiles(dt) {
     p.mesh.position.x += p.velocity.x*dt;
     p.mesh.position.y += p.velocity.y*dt;
     p.mesh.position.z += p.velocity.z*dt;
-
     p.life -= dt;
 
     const dx = p.mesh.position.x-enemy.position.x;
     const dz = p.mesh.position.z-enemy.position.z;
-    const distance = Math.hypot(dx,dz);
 
-    if (distance<1.15 && p.mesh.position.y<3.2) {
+    if (Math.hypot(dx,dz)<1.15 && p.mesh.position.y<3.2) {
       enemyHP -= p.damage;
       enemy.userData.hitAnim = .2;
-
-      $("message").textContent = "🏹 PANAH MENGENAI MUSUH!";
       updateHealth();
 
       scene.remove(p.mesh);
@@ -946,7 +1218,6 @@ function updateProjectiles(dt) {
       if (enemyHP<=0) {
         enemyHP=0;
         enemy.userData.dead=true;
-        updateHealth();
         winGame();
       }
       continue;
@@ -964,7 +1235,7 @@ function updateProjectiles(dt) {
 }
 
 // ========================================
-// MENANG
+// MENANG DAN KALAH
 // ========================================
 
 async function winGame() {
@@ -977,10 +1248,11 @@ async function winGame() {
   $("resultText").textContent = "Kamu mendapat 5 EXP dan 50 koin!";
   $("result").classList.remove("hidden");
 
-  try {
-    const { error } = await sb.rpc("record_win");
-    if (error) throw error;
+  if (gameMode==="multi") return;
 
+  try {
+    const {error} = await sb.rpc("record_win");
+    if (error) throw error;
     await loadProfile();
   } catch (e) {
     $("resultText").textContent =
@@ -988,25 +1260,20 @@ async function winGame() {
   }
 }
 
-// ========================================
-// KALAH
-// ========================================
-
 function loseGame() {
   if (gameEnded) return;
 
   gameEnded = true;
   running = false;
-  player.userData.dead = true;
+
+  if (player) player.userData.dead = true;
 
   $("resultTitle").textContent = "KALAH!";
-  $("resultText").textContent = "Coba lagi dan kalahkan AI!";
+  $("resultText").textContent =
+    gameMode==="multi" ? "Kamu dikalahkan pemain lain!" : "Coba lagi dan kalahkan AI!";
+
   $("result").classList.remove("hidden");
 }
-
-// ========================================
-// ANIMASI JATUH
-// ========================================
 
 function updateDeathAnimation(dt) {
   if (enemy && enemy.userData.dead) {
@@ -1021,7 +1288,7 @@ function updateDeathAnimation(dt) {
 }
 
 // ========================================
-// LOOP GAME
+// GAME LOOP
 // ========================================
 
 function animate() {
@@ -1037,7 +1304,7 @@ function animate() {
 }
 
 // ========================================
-// PERGERAKAN DAN AI
+// GERAKAN
 // ========================================
 
 function updateGame(dt) {
@@ -1080,36 +1347,51 @@ function updateGame(dt) {
     player.position.z,-arenaLimit,arenaLimit
   );
 
-  const dx = player.position.x-enemy.position.x;
-  const dz = player.position.z-enemy.position.z;
-  const dist = Math.hypot(dx,dz);
+  if (gameMode==="solo" && enemy) {
+    const dx = player.position.x-enemy.position.x;
+    const dz = player.position.z-enemy.position.z;
+    const dist = Math.hypot(dx,dz);
 
-  const enemyMoving = dist>2.1;
+    const enemyMoving = dist>2.1;
 
-  if (enemyMoving && !enemy.userData.dead) {
-    enemy.position.x += dx/dist*enemy.userData.speed*dt;
-    enemy.position.z += dz/dist*enemy.userData.speed*dt;
+    if (enemyMoving && !enemy.userData.dead) {
+      enemy.position.x += dx/dist*enemy.userData.speed*dt;
+      enemy.position.z += dz/dist*enemy.userData.speed*dt;
+    }
+
+    enemy.rotation.y = Math.atan2(dx,dz);
+    animateKnight(enemy,dt,enemyMoving);
+
+    updateProjectiles(dt);
+
+    if (dist<2.5 && enemyCooldown<=0 && !enemy.userData.dead) {
+      enemyCooldown=1.1;
+      enemy.userData.attackAnim=.42;
+
+      playerHP -= enemy.userData.damage;
+      player.userData.hitAnim=.2;
+
+      updateHealth();
+
+      if (playerHP<=0) {
+        playerHP=0;
+        updateHealth();
+        loseGame();
+      }
+    }
   }
 
-  enemy.rotation.y = Math.atan2(dx,dz);
-  animateKnight(enemy,dt,enemyMoving);
+  if (gameMode==="multi") {
+    syncTimer += dt;
 
-  updateProjectiles(dt);
-
-  if (dist<2.5 && enemyCooldown<=0 && !enemy.userData.dead) {
-    enemyCooldown=1.1;
-    enemy.userData.attackAnim=.42;
-
-    playerHP -= enemy.userData.damage;
-    player.userData.hitAnim=.2;
-
-    updateHealth();
-
-    if (playerHP<=0) {
-      playerHP=0;
-      updateHealth();
-      loseGame();
+    if (syncTimer>.1) {
+      syncTimer=0;
+      sendMyPosition();
     }
+
+    Object.values(remotePlayers).forEach(r => {
+      animateKnight(r.mesh,dt,false);
+    });
   }
 
   const cameraDistance=8;
@@ -1124,10 +1406,7 @@ function updateGame(dt) {
     player.position.z+behindZ*cameraDistance
   );
 
-  camera.position.lerp(
-    desiredCamera,
-    1-Math.pow(.001,dt)
-  );
+  camera.position.lerp(desiredCamera,1-Math.pow(.001,dt));
 
   camera.lookAt(
     player.position.x,
@@ -1137,15 +1416,23 @@ function updateGame(dt) {
 }
 
 // ========================================
-// TOMBOL MENU DAN PERTARUNGAN
+// TOMBOL
 // ========================================
 
-$("playButton").onclick = startGame;
-$("againButton").onclick = startGame;
+$("playButton").onclick = () => startGame("solo");
+$("againButton").onclick = () => {
+  if (gameMode==="multi") startGame("multi");
+  else startGame("solo");
+};
 
-$("menuButton").onclick = () => {
+$("menuButton").onclick = async () => {
   running=false;
   stopJoy();
+
+  if (gameMode==="multi") {
+    await leaveMultiplayer();
+  }
+
   $("result").classList.add("hidden");
   showScreen("menuScreen");
 };
@@ -1169,7 +1456,7 @@ $("jumpButton").addEventListener("pointerdown",e => {
 });
 
 // ========================================
-// ANALOG / JOYSTICK
+// JOYSTICK
 // ========================================
 
 const joy = $("joystick");
@@ -1179,11 +1466,11 @@ let joyPointer = null;
 function moveJoy(e) {
   const r = joy.getBoundingClientRect();
 
-  let x = e.clientX-(r.left+r.width/2);
-  let y = e.clientY-(r.top+r.height/2);
+  let x=e.clientX-(r.left+r.width/2);
+  let y=e.clientY-(r.top+r.height/2);
 
-  const max = Math.min(r.width,r.height)*.34;
-  const len = Math.hypot(x,y);
+  const max=Math.min(r.width,r.height)*.34;
+  const len=Math.hypot(x,y);
 
   if (len>max) {
     x=x/len*max;
@@ -1208,9 +1495,7 @@ joy.addEventListener("pointerdown",e => {
   if (!running) return;
 
   joyPointer=e.pointerId;
-
   try { joy.setPointerCapture(e.pointerId); } catch(error) {}
-
   moveJoy(e);
 });
 
@@ -1259,159 +1544,70 @@ window.addEventListener("resize",() => {
 });
 
 // ========================================
-// MULTIPLAYER - SATU SERVER
-// MASUK MAP TANPA MENUNGGU 2 ORANG
+// TOMBOL MULTIPLAYER
 // ========================================
 
-const MP = {
-  channel: null,
-  players: {},
-  active: false,
-  connecting: false,
-  playerId: null
-};
-
-async function joinMultiplayer() {
-  if (!user || !profile) {
-    alert("Silakan login terlebih dahulu!");
-    return;
-  }
-
-  if (MP.active || MP.connecting) return;
-
-  MP.connecting = true;
-  MP.playerId = user.id;
-
-  $("roomMessage").textContent = "Menghubungkan ke server...";
-
-  MP.channel = sb.channel("sword-battle-main", {
-    config: {
-      presence: {
-        key: user.id
-      }
-    }
-  });
-
-  MP.channel
-    .on("presence", { event: "sync" }, () => {
-      const state = MP.channel.presenceState();
-      MP.players = {};
-
-      Object.keys(state).forEach(id => {
-        if (id !== MP.playerId && state[id][0]) {
-          MP.players[id] = state[id][0];
-        }
-      });
-
-      updateMultiplayerPlayers();
-    })
-    .on("broadcast", { event: "position" }, ({ payload }) => {
-      if (!payload || payload.id === MP.playerId) return;
-
-      MP.players[payload.id] = payload;
-      updateMultiplayerPlayers();
-    });
-
-  MP.channel.subscribe(async status => {
-    if (status === "SUBSCRIBED") {
-      try {
-        await MP.channel.track({
-          id: MP.playerId,
-          username: profile.username
-        });
-
-        MP.active = true;
-        MP.connecting = false;
-
-        updateMultiplayerPlayers();
-
-        // LANGSUNG MASUK MAP MESKIPUN SENDIRIAN
-        startGame();
-
-      } catch (error) {
-        console.error("Gagal masuk server:", error);
-        MP.active = false;
-        MP.connecting = false;
-        $("roomMessage").textContent = "Gagal masuk server.";
-      }
-    }
-
-    if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-      MP.active = false;
-      MP.connecting = false;
-
-      $("roomMessage").textContent =
-        "Gagal terhubung. Periksa koneksi internet dan Supabase Realtime.";
-    }
-
-    if (status === "CLOSED") {
-      MP.active = false;
-      MP.connecting = false;
-    }
-  });
-}
-
-function updateMultiplayerPlayers() {
-  if (!MP.active) return;
-
-  const total = Object.keys(MP.players).length + 1;
-
-  if ($("roomMessage")) {
-    $("roomMessage").textContent =
-      "Server online • Pemain: " + total;
-  }
-}
-
-async function leaveMultiplayer() {
-  if (MP.channel) {
-    try {
-      await sb.removeChannel(MP.channel);
-    } catch (e) {
-      console.error("Gagal keluar server:", e);
-    }
-  }
-
-  MP.channel = null;
-  MP.active = false;
-  MP.connecting = false;
-  MP.players = {};
-
-  if ($("roomMessage")) {
-    $("roomMessage").textContent = "";
-  }
-}
-
-// TOMBOL MULTIPLAYER
 $("multiButton").onclick = async () => {
   showScreen("multiScreen");
   await joinMultiplayer();
 };
 
-// TOMBOL KEMBALI
 $("backMulti").onclick = async () => {
   await leaveMultiplayer();
-  running = false;
+  running=false;
   showScreen("menuScreen");
 };
 
-// KIRIM POSISI PEMAIN KE SERVER
+// ========================================
+// HEARTBEAT SLOT DATABASE
+// ========================================
+
 setInterval(async () => {
-  if (!MP.active || !MP.channel || !running || !player) return;
+  if (!MP.active) return;
 
   try {
-    await MP.channel.send({
-      type: "broadcast",
-      event: "position",
-      payload: {
-        id: MP.playerId,
-        username: profile.username,
-        x: player.position.x,
-        y: player.position.y,
-        z: player.position.z,
-        rotation: player.rotation.y
-      }
-    });
+    const {error} = await sb.rpc("heartbeat_game_server");
+    if (error) console.error("Heartbeat error:",error);
   } catch (e) {
-    console.error("Gagal mengirim posisi:", e);
+    console.error(e);
   }
-}, 150);
+},5000);
+
+// ========================================
+// LOGOUT
+// ========================================
+
+$("logoutButton").onclick = async () => {
+  const yakin = confirm(
+    "Keluar dari akun? Akun anonim ini tidak bisa dipulihkan hanya dengan username."
+  );
+
+  if (!yakin) return;
+
+  running=false;
+  await leaveMultiplayer();
+  await sb.auth.signOut();
+
+  user=null;
+  profile=null;
+
+  showScreen("authScreen");
+  $("username").value="";
+  $("authMessage").textContent =
+    "Kamu sudah keluar. Sesi anonim lama tidak dapat dipulihkan hanya dengan username.";
+};
+
+// ========================================
+// KELUAR SAAT TAB DITUTUP
+// Slot akan otomatis kedaluwarsa jika heartbeat berhenti.
+// ========================================
+
+window.addEventListener("beforeunload",() => {
+  if (MP.active && MP.channel) {
+    MP.channel.send({
+      type:"broadcast",
+      event:"leave",
+      payload:{id:MP.playerId}
+    });
+  }
+});
