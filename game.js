@@ -2,8 +2,6 @@
 // ========================================
 // SWORD BATTLE 3D - GAME.JS
 // ========================================
-
-// SUPABASE dibuat di config.js
 // Pastikan config.js dimuat sebelum game.js.
 
 let user = null, profile = null;
@@ -693,6 +691,7 @@ function startGame() {
   $("message").textContent = "";
   $("gameScreen").classList.remove("hidden");
   $("menuScreen").classList.add("hidden");
+  $("multiScreen").classList.add("hidden");
 
   loadInventory();
 
@@ -1261,12 +1260,14 @@ window.addEventListener("resize",() => {
 
 // ========================================
 // MULTIPLAYER - SATU SERVER
+// MASUK MAP TANPA MENUNGGU 2 ORANG
 // ========================================
 
 const MP = {
   channel: null,
   players: {},
   active: false,
+  connecting: false,
   playerId: null
 };
 
@@ -1276,9 +1277,11 @@ async function joinMultiplayer() {
     return;
   }
 
-  if (MP.active) return;
+  if (MP.active || MP.connecting) return;
 
+  MP.connecting = true;
   MP.playerId = user.id;
+
   $("roomMessage").textContent = "Menghubungkan ke server...";
 
   MP.channel = sb.channel("sword-battle-main", {
@@ -1304,27 +1307,46 @@ async function joinMultiplayer() {
     })
     .on("broadcast", { event: "position" }, ({ payload }) => {
       if (!payload || payload.id === MP.playerId) return;
+
       MP.players[payload.id] = payload;
       updateMultiplayerPlayers();
     });
 
   MP.channel.subscribe(async status => {
     if (status === "SUBSCRIBED") {
-      MP.active = true;
+      try {
+        await MP.channel.track({
+          id: MP.playerId,
+          username: profile.username
+        });
 
-      await MP.channel.track({
-        id: MP.playerId,
-        username: profile.username
-      });
+        MP.active = true;
+        MP.connecting = false;
 
-      $("roomMessage").textContent = "Berhasil masuk server!";
-      updateMultiplayerPlayers();
+        updateMultiplayerPlayers();
+
+        // LANGSUNG MASUK MAP MESKIPUN SENDIRIAN
+        startGame();
+
+      } catch (error) {
+        console.error("Gagal masuk server:", error);
+        MP.active = false;
+        MP.connecting = false;
+        $("roomMessage").textContent = "Gagal masuk server.";
+      }
     }
 
     if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
       MP.active = false;
+      MP.connecting = false;
+
       $("roomMessage").textContent =
-        "Gagal terhubung. Periksa koneksi server dan izin Realtime.";
+        "Gagal terhubung. Periksa koneksi internet dan Supabase Realtime.";
+    }
+
+    if (status === "CLOSED") {
+      MP.active = false;
+      MP.connecting = false;
     }
   });
 }
@@ -1334,38 +1356,45 @@ function updateMultiplayerPlayers() {
 
   const total = Object.keys(MP.players).length + 1;
 
-  $("roomMessage").textContent =
-    "Server online • Pemain: " + total;
+  if ($("roomMessage")) {
+    $("roomMessage").textContent =
+      "Server online • Pemain: " + total;
+  }
 }
 
 async function leaveMultiplayer() {
-  if (!MP.channel) return;
-
-  try {
-    await sb.removeChannel(MP.channel);
-  } catch (e) {
-    console.error("Gagal keluar server:", e);
+  if (MP.channel) {
+    try {
+      await sb.removeChannel(MP.channel);
+    } catch (e) {
+      console.error("Gagal keluar server:", e);
+    }
   }
 
   MP.channel = null;
   MP.active = false;
+  MP.connecting = false;
   MP.players = {};
 
-  if ($("roomMessage")) $("roomMessage").textContent = "";
+  if ($("roomMessage")) {
+    $("roomMessage").textContent = "";
+  }
 }
 
+// TOMBOL MULTIPLAYER
 $("multiButton").onclick = async () => {
   showScreen("multiScreen");
   await joinMultiplayer();
 };
 
+// TOMBOL KEMBALI
 $("backMulti").onclick = async () => {
   await leaveMultiplayer();
+  running = false;
   showScreen("menuScreen");
 };
 
-// Kirim posisi pemain saat berada di game.
-// Ini belum membuat karakter pemain lain muncul di arena.
+// KIRIM POSISI PEMAIN KE SERVER
 setInterval(async () => {
   if (!MP.active || !MP.channel || !running || !player) return;
 
