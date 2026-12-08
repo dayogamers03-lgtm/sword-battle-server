@@ -1,0 +1,193 @@
+ 
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#101c2b">
+  <title>Sword Battle 3D</title>
+
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- LOGIN -->
+  <section id="authScreen" class="screen">
+    <div class="panel">
+      <h1 id="authTitle">SWORD BATTLE 3D</h1>
+      <p>Masukkan nama pemain untuk bermain</p>
+
+      <input
+        type="text"
+        id="username"
+        placeholder="Masukkan username"
+        minlength="3"
+        maxlength="18"
+        autocomplete="username"
+      >
+
+      <div id="genderBox">
+        <select id="gender">
+          <option value="male">Laki-laki</option>
+          <option value="female">Perempuan</option>
+        </select>
+      </div>
+
+      <button id="authButton">MASUK</button>
+
+      <p id="authMessage"></p>
+    </div>
+  </section>
+
+  <!-- MENU UTAMA -->
+  <section id="menuScreen" class="screen hidden">
+    <div class="panel">
+      <h1>SWORD BATTLE 3D</h1>
+
+      <h2 id="welcome">Halo, Player</h2>
+
+      <div class="stats">
+        <div>
+          LEVEL
+          <b id="levelText">1</b>
+        </div>
+
+        <div>
+          EXP
+          <b id="expText">0 / 50</b>
+        </div>
+
+        <div>
+          KOIN
+          <b id="coinText">0</b>
+        </div>
+
+        <div>
+          MENANG
+          <b id="winText">0</b>
+        </div>
+      </div>
+
+      <div class="xpOuter">
+        <div id="xpFill"></div>
+      </div>
+
+      <button id="playButton">⚔️ MAIN</button>
+      <button id="multiButton">🌐 MULTIPLAYER</button>
+      <button id="shopButton">🛒 TOKO</button>
+      <button id="logoutButton" class="secondary">KELUAR AKUN</button>
+    </div>
+  </section>
+
+  <!-- MENU MULTIPLAYER -->
+  <section id="multiScreen" class="screen hidden">
+    <div class="panel">
+      <h1>MULTIPLAYER</h1>
+      <p>Mode multiplayer akan tersedia di sini.</p>
+
+      <p id="roomMessage"></p>
+
+      <button id="backMulti" class="secondary">KEMBALI</button>
+    </div>
+  </section>
+
+  <!-- TOKO -->
+  <section id="shopScreen" class="screen hidden">
+    <div class="panel shopPanel">
+      <h1>🛒 TOKO</h1>
+
+      <div class="shopCoins">
+        KOIN: <b id="shopCoins">0</b>
+      </div>
+
+      <div id="shopItems"></div>
+
+      <button id="closeShop" class="secondary">KEMBALI</button>
+    </div>
+  </section>
+
+  <!-- GAME -->
+  <section id="gameScreen" class="hidden">
+
+    <div id="gameCanvas"></div>
+
+    <!-- HUD -->
+    <div id="hud">
+
+      <div class="hudBox">
+        <b id="playerName">PLAYER</b>
+
+        <div class="bar">
+          <div id="playerHP"></div>
+        </div>
+
+        <span id="playerHPText">100 HP</span>
+      </div>
+
+      <div class="hudBox">
+        <b id="enemyName">AI</b>
+
+        <div class="bar">
+          <div id="enemyHP"></div>
+        </div>
+
+        <span id="enemyHPText">100 HP</span>
+      </div>
+
+    </div>
+
+    <div id="levelHUD">LEVEL 1</div>
+
+    <div id="message"></div>
+
+    <!-- KONTROL -->
+    <div id="controls">
+
+      <div id="joystick">
+        <div id="stick"></div>
+      </div>
+
+      <div id="actionButtons">
+
+        <button id="jumpButton">
+          ⬆️
+          <small>LOMPAT</small>
+        </button>
+
+        <button id="attackButton">
+          ⚔️
+          <small>SERANG</small>
+        </button>
+
+        <button id="shootButton" class="hidden">
+          🏹
+          <small>TEMBAK</small>
+        </button>
+
+      </div>
+
+    </div>
+
+    <!-- HASIL PERTANDINGAN -->
+    <div id="result" class="hidden">
+      <div class="panel">
+        <h1 id="resultTitle">HASIL</h1>
+
+        <p id="resultText">Pertandingan selesai</p>
+
+        <button id="againButton">MAIN LAGI</button>
+        <button id="menuButton" class="secondary">MENU UTAMA</button>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- LIBRARY -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+
+  <!-- GAME -->
+  <script src="game.js"></script>
+
+</body>
+</html>
