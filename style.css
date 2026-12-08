@@ -1,0 +1,358 @@
+ 
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #101c2b;
+  color: white;
+  font-family: Arial, sans-serif;
+  overflow: hidden;
+}
+
+button,input,select { font: inherit; }
+
+button {
+  border: 0;
+  border-radius: 10px;
+  background: #e5a52d;
+  color: #171717;
+  font-weight: bold;
+  padding: 13px;
+  margin: 5px;
+  cursor: pointer;
+}
+
+button:active { transform: scale(.95); }
+
+input,select {
+  width: 100%;
+  padding: 13px;
+  margin: 7px 0;
+  border: 1px solid #52647a;
+  border-radius: 9px;
+  background: #17283c;
+  color: white;
+}
+
+.screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: linear-gradient(135deg,#101c2b,#233d58);
+  z-index: 10;
+  padding: 15px;
+}
+
+.hidden { display: none !important; }
+
+.panel {
+  width: min(420px,95vw);
+  background: #17283c;
+  border: 1px solid #52647a;
+  border-radius: 18px;
+  padding: 22px;
+  text-align: center;
+  box-shadow: 0 10px 35px #0008;
+}
+
+.panel h1 { font-size: 24px; color: #ffc65c; }
+.panel h2 { font-size: 19px; }
+.panel button { width: 100%; display: block; }
+
+.secondary { background: #40546c; color: white; }
+
+#authMessage,#roomMessage {
+  min-height: 20px;
+  color: #ffd36b;
+  font-size: 13px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 15px 0;
+}
+
+.stats div {
+  background: #263d56;
+  padding: 12px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+.stats b {
+  display: block;
+  font-size: 20px;
+  color: #ffc65c;
+  margin-top: 5px;
+}
+
+.xpOuter {
+  height: 12px;
+  background: #394b60;
+  border-radius: 20px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+
+#xpFill {
+  height: 100%;
+  width: 0;
+  background: #43d17b;
+  transition: width .3s;
+}
+
+/* GAME */
+#gameScreen {
+  position: fixed;
+  inset: 0;
+  background: #101c2b;
+  overflow: hidden;
+}
+
+#gameCanvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+#gameCanvas canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* HUD */
+#hud {
+  position: absolute;
+  top: 12px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.hudBox {
+  width: 42%;
+  max-width: 220px;
+  background: #142337dd;
+  padding: 9px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+.bar {
+  height: 10px;
+  background: #555;
+  border-radius: 10px;
+  margin: 5px 0;
+  overflow: hidden;
+}
+
+#playerHP,#enemyHP {
+  height: 100%;
+  width: 100%;
+  background: #39d46e;
+  transition: width .2s;
+}
+
+#enemyHP { background: #e84c4c; }
+
+#levelHUD {
+  position: absolute;
+  top: 105px;
+  left: 12px;
+  background: #142337dd;
+  padding: 8px 13px;
+  border-radius: 9px;
+  font-weight: bold;
+  z-index: 10;
+}
+
+#message {
+  position: absolute;
+  top: 45%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 20px;
+  font-weight: bold;
+  text-shadow: 0 2px 5px black;
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* KONTROL */
+#controls {
+  position: absolute;
+  bottom: 20px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  padding: 0 20px;
+  pointer-events: none;
+  z-index: 20;
+}
+
+#joystick {
+  width: 125px;
+  height: 125px;
+  min-width: 125px;
+  min-height: 125px;
+  border-radius: 50%;
+  background: rgba(255,255,255,.25);
+  border: 3px solid rgba(255,255,255,.7);
+  position: relative;
+  pointer-events: auto;
+  touch-action: none;
+  z-index: 21;
+  box-shadow: 0 3px 12px #0007;
+}
+
+#stick {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  left: 35px;
+  top: 35px;
+  border-radius: 50%;
+  background: white;
+  border: 2px solid #52647a;
+  transform: translate(0,0);
+  pointer-events: none;
+  z-index: 22;
+}
+
+#actionButtons {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+  z-index: 21;
+  align-items: center;
+}
+
+#actionButtons button {
+  width: 68px;
+  height: 68px;
+  min-width: 68px;
+  border-radius: 50%;
+  font-size: 23px;
+  padding: 4px;
+  margin: 2px;
+  box-shadow: 0 3px 12px #0007;
+}
+
+#actionButtons small {
+  display: block;
+  font-size: 9px;
+}
+
+#shootButton {
+  background: #39b86a;
+  color: white;
+}
+
+/* HASIL */
+#result {
+  position: absolute;
+  inset: 0;
+  background: #000a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 30;
+}
+
+/* SHOP */
+.shopPanel {
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.shopCoins {
+  background: #263d56;
+  padding: 12px;
+  border-radius: 10px;
+  margin-bottom: 12px;
+  color: #ffc65c;
+}
+
+#shopItems {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+
+.shopItem {
+  background: #263d56;
+  border: 1px solid #52647a;
+  border-radius: 12px;
+  padding: 10px;
+}
+
+.shopPreview {
+  height: 65px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 36px;
+}
+
+.shopItem h3 {
+  font-size: 13px;
+  margin: 5px 0;
+}
+
+.shopItem p {
+  color: #ffc65c;
+  font-size: 12px;
+}
+
+.shopItem button {
+  width: 100%;
+  margin: 3px 0;
+  padding: 9px;
+  font-size: 11px;
+}
+
+/* LAYAR LEBAR */
+@media (min-width:700px) {
+  #controls { padding: 0 50px 15px; }
+  #joystick {
+    width: 145px;
+    height: 145px;
+    min-width: 145px;
+    min-height: 145px;
+  }
+  #stick { left: 47.5px; top: 47.5px; }
+}
+
+/* LAYAR PENDEK */
+@media (max-height:500px) {
+  #controls { bottom: 8px; }
+  #joystick {
+    width: 95px;
+    height: 95px;
+    min-width: 95px;
+    min-height: 95px;
+  }
+  #stick { left: 21px; top: 21px; }
+  #actionButtons button {
+    width: 58px;
+    height: 58px;
+    min-width: 58px;
+    font-size: 20px;
+  }
+}
