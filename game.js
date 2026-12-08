@@ -1,6 +1,6 @@
  
 // ========================================
-// SWORD BATTLE 3D - MULTIPLAYER 2 PLAYER
+// SWORD BATTLE 3D - MULTIPLAYER 10 PLAYER
 // Memerlukan config.js sebelum game.js
 // ========================================
 
@@ -531,13 +531,21 @@ function animateKnight(c,dt,moving) {
     (moving ? Math.abs(Math.sin(d.walkTime*2))*.06 : 0);
 
   if (d.attackAnim > 0) {
-    d.attackAnim = Math.max(0,d.attackAnim-dt);
-    const p = 1-d.attackAnim/.42;
-    const s = Math.sin(p*Math.PI);
-    d.rightArm.rotation.x = -s*2;
-    d.rightArm.rotation.z = -s;
+    d.attackAnim = Math.max(0, d.attackAnim - dt);
+
+    const p = 1 - d.attackAnim / .42;
+    const s = Math.sin(p * Math.PI);
+
+    // Ayunan pedang menyilang dan menyamping
+    d.rightArm.rotation.x = -s * 1.5;
+    d.rightArm.rotation.y = s * 1.1;
+    d.rightArm.rotation.z = -s * 1.4;
+
+    d.body.rotation.y = s * .18;
   } else {
+    d.rightArm.rotation.y = 0;
     d.rightArm.rotation.z = 0;
+    d.body.rotation.y = 0;
   }
 
   if (d.hitAnim > 0) {
@@ -549,7 +557,7 @@ function animateKnight(c,dt,moving) {
 }
 
 // ========================================
-// LABEL PLAYER DI ATAS KARAKTER
+// LABEL NAMA PEMAIN
 // ========================================
 
 function makeNameTag(text,color) {
@@ -558,23 +566,25 @@ function makeNameTag(text,color) {
   canvas.height = 128;
 
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "rgba(0,0,0,0.7)";
+  ctx.fillStyle = "rgba(0,0,0,0.65)";
   ctx.fillRect(10,10,492,108);
 
-  ctx.font = "bold 58px Arial";
+  ctx.font = "bold 48px Arial";
   ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
   ctx.fillStyle = color;
-  ctx.fillText(text,256,85);
+  ctx.fillText(String(text).slice(0,18),256,64);
 
   const texture = new THREE.CanvasTexture(canvas);
   const material = new THREE.SpriteMaterial({
     map:texture,
-    transparent:true
+    transparent:true,
+    depthTest:false
   });
 
   const sprite = new THREE.Sprite(material);
-  sprite.scale.set(3.4,.85,1);
-  sprite.position.y = 3.5;
+  sprite.scale.set(2.5,.62,1);
+  sprite.position.y = 3.25;
 
   return sprite;
 }
@@ -717,18 +727,28 @@ function startGame(mode="solo") {
   $("shootButton").classList.toggle("hidden",!usingBow);
 
   if (gameMode==="multi") {
-    player.position.set(0,0,playerSlot===1 ? 5 : -5);
-    player.rotation.y = playerSlot===1 ? Math.PI : 0;
+    // Setiap slot punya posisi sendiri mengelilingi arena
+    const angle = ((playerSlot - 1) / 10) * Math.PI * 2;
+    const radius = 8;
 
-    player.add(makeNameTag(
-      "PLAYER "+playerSlot,
-      playerSlot===1 ? "#55aaff" : "#ff7777"
-    ));
+    player.position.set(
+      Math.cos(angle) * radius,
+      0,
+      Math.sin(angle) * radius
+    );
+
+    // Semua pemain menghadap ke tengah arena
+    player.rotation.y = Math.atan2(
+      -player.position.x,
+      -player.position.z
+    );
+
+    player.add(makeNameTag(profile.username,"#ffffff"));
 
     enemy = null;
 
-    $("playerName").textContent = "PLAYER "+playerSlot;
-    $("enemyName").textContent = "LAWAN";
+    $("playerName").textContent = profile.username;
+    $("enemyName").textContent = "PEMAIN ONLINE";
     $("message").textContent = "MABAR ONLINE";
   } else {
     player.position.set(0,0,5);
@@ -757,6 +777,7 @@ function startGame(mode="solo") {
   attackCooldown = 0;
   enemyCooldown = 0;
   jumpVelocity = 0;
+  syncTimer = 0;
   gameEnded = false;
   running = true;
 
@@ -814,7 +835,7 @@ async function joinMultiplayer() {
     MP.slot = Number(slot);
     playerSlot = MP.slot;
 
-    if (MP.slot!==1 && MP.slot!==2) {
+    if (MP.slot < 1 || MP.slot > 10) {
       throw new Error("Nomor pemain dari server tidak valid.");
     }
 
@@ -836,6 +857,12 @@ async function joinMultiplayer() {
       })
       .on("broadcast",{event:"attack"},({payload}) => {
         if (!payload || payload.id===MP.playerId) return;
+
+        const remote = remotePlayers[payload.id];
+        if (remote && remote.mesh) {
+          remote.mesh.userData.attackAnim = .42;
+        }
+
         receivePlayerAttack(payload);
       })
       .on("broadcast",{event:"leave"},({payload}) => {
@@ -893,10 +920,12 @@ async function joinMultiplayer() {
     MP.active = false;
 
     if (String(e.message).includes("SERVER PENUH")) {
-      mpMessage("SERVER PENUH • Maksimal 2 pemain");
+      mpMessage("SERVER PENUH • Maksimal 10 pemain");
     } else {
       mpMessage("Gagal masuk: "+e.message);
     }
+
+    await releaseServerSlot();
   }
 }
 
@@ -941,43 +970,69 @@ async function leaveMultiplayer() {
   mpMessage("");
 }
 
+// ========================================
+// MENERIMA POSISI PEMAIN LAIN
+// ========================================
+
 function receivePlayerPosition(p) {
   if (!p || !p.id || !scene || gameMode!=="multi") return;
 
   let r = remotePlayers[p.id];
 
   if (!r) {
-    const color = Number(p.slot)===1 ? 0x2879db : 0xa52d36;
-    const mesh = makeKnight(color);
+    const mesh = makeKnight(0xa52d36);
 
-    mesh.add(makeNameTag(
-      "PLAYER "+(p.slot || "?"),
-      Number(p.slot)===1 ? "#55aaff" : "#ff7777"
-    ));
+    mesh.position.set(
+      Number(p.x) || 0,
+      Number(p.y) || 0,
+      Number(p.z) || 0
+    );
+
+    mesh.rotation.y = Number(p.rotation) || 0;
+
+    const tag = makeNameTag(p.username || "Pemain","#ffffff");
+    mesh.add(tag);
 
     scene.add(mesh);
 
     r = {
       mesh,
+      tag,
       username:p.username || "Pemain",
       slot:p.slot || 0,
-      hp:100
+      hp:100,
+      targetX:Number(p.x) || 0,
+      targetY:Number(p.y) || 0,
+      targetZ:Number(p.z) || 0,
+      targetRotation:Number(p.rotation) || 0
     };
 
     remotePlayers[p.id] = r;
   }
 
-  r.mesh.position.set(p.x || 0,p.y || 0,p.z || 0);
-  r.mesh.rotation.y = Number(p.rotation || 0);
-  r.username = p.username || r.username;
-  r.slot = p.slot || r.slot;
-  r.hp = Number(p.hp ?? 100);
+  r.targetX = Number(p.x) || 0;
+  r.targetY = Number(p.y) || 0;
+  r.targetZ = Number(p.z) || 0;
+  r.targetRotation = Number(p.rotation) || 0;
 
-  enemyHP = r.hp;
-  updateHealth();
+  r.hp = Number(p.hp ?? 100);
+  r.slot = p.slot || r.slot;
+
+  if (p.username && p.username !== r.username) {
+    r.username = p.username;
+
+    if (r.tag) {
+      r.mesh.remove(r.tag);
+      r.tag.material.map.dispose();
+      r.tag.material.dispose();
+    }
+
+    r.tag = makeNameTag(r.username,"#ffffff");
+    r.mesh.add(r.tag);
+  }
 
   if ($("enemyName")) {
-    $("enemyName").textContent = "PLAYER "+r.slot;
+    $("enemyName").textContent = r.username;
   }
 }
 
@@ -986,13 +1041,19 @@ function removeRemotePlayer(id) {
   if (!r) return;
 
   if (scene) scene.remove(r.mesh);
+
+  if (r.tag) {
+    if (r.tag.material.map) r.tag.material.map.dispose();
+    r.tag.material.dispose();
+  }
+
   delete remotePlayers[id];
 
   if (gameMode==="multi") {
     enemyHP = 100;
     updateHealth();
 
-    if ($("enemyName")) $("enemyName").textContent = "MENUNGGU PEMAIN";
+    if ($("enemyName")) $("enemyName").textContent = "PEMAIN ONLINE";
     if ($("message")) $("message").textContent = "Teman keluar dari server.";
   }
 }
@@ -1140,6 +1201,7 @@ function shootArrow() {
     return;
   }
 
+  // Arah depan karakter
   const direction = new THREE.Vector3(
     Math.sin(player.rotation.y),
     0,
@@ -1158,6 +1220,7 @@ function shootArrow() {
     emissiveIntensity:.25
   });
 
+  // Batang panah memanjang pada sumbu Y
   const shaft = new THREE.Mesh(
     new THREE.CylinderGeometry(.025,.025,.9,8),
     material
@@ -1165,6 +1228,7 @@ function shootArrow() {
 
   arrow.add(shaft);
 
+  // Ujung panah mengarah ke +Y sebelum diputar
   const head = new THREE.Mesh(
     new THREE.ConeGeometry(.09,.25,8),
     material
@@ -1179,9 +1243,10 @@ function shootArrow() {
     player.position.z+direction.z*.8
   );
 
+  // Putar seluruh panah agar sumbu Y menghadap arah terbang
   arrow.quaternion.setFromUnitVectors(
     new THREE.Vector3(0,1,0),
-    direction
+    direction.clone().normalize()
   );
 
   scene.add(arrow);
@@ -1196,6 +1261,8 @@ function shootArrow() {
 }
 
 function updateProjectiles(dt) {
+  if (!enemy) return;
+
   for (let i=projectiles.length-1;i>=0;i--) {
     const p = projectiles[i];
 
@@ -1381,16 +1448,44 @@ function updateGame(dt) {
     }
   }
 
+  // MULTIPLAYER: sinkronisasi dan gerakan halus
   if (gameMode==="multi") {
     syncTimer += dt;
 
-    if (syncTimer>.1) {
+    // Kirim posisi 20 kali per detik
+    if (syncTimer>=.05) {
       syncTimer=0;
       sendMyPosition();
     }
 
     Object.values(remotePlayers).forEach(r => {
-      animateKnight(r.mesh,dt,false);
+      const smooth = 1-Math.exp(-14*dt);
+
+      const oldX = r.mesh.position.x;
+      const oldZ = r.mesh.position.z;
+
+      r.mesh.position.x +=
+        (r.targetX-r.mesh.position.x)*smooth;
+
+      r.mesh.position.y +=
+        (r.targetY-r.mesh.position.y)*smooth;
+
+      r.mesh.position.z +=
+        (r.targetZ-r.mesh.position.z)*smooth;
+
+      const diff = Math.atan2(
+        Math.sin(r.targetRotation-r.mesh.rotation.y),
+        Math.cos(r.targetRotation-r.mesh.rotation.y)
+      );
+
+      r.mesh.rotation.y += diff*smooth;
+
+      const moving = Math.hypot(
+        r.mesh.position.x-oldX,
+        r.mesh.position.z-oldZ
+      ) > .002;
+
+      animateKnight(r.mesh,dt,moving);
     });
   }
 
@@ -1420,6 +1515,7 @@ function updateGame(dt) {
 // ========================================
 
 $("playButton").onclick = () => startGame("solo");
+
 $("againButton").onclick = () => {
   if (gameMode==="multi") startGame("multi");
   else startGame("solo");
@@ -1574,6 +1670,32 @@ setInterval(async () => {
 },5000);
 
 // ========================================
+// PERKECIL TAMPILAN HUD
+// ========================================
+
+const hudSmallStyle = document.createElement("style");
+
+hudSmallStyle.textContent = `
+  #playerHP,
+  #enemyHP {
+    height: 6px !important;
+    transition: width .15s linear;
+  }
+
+  #playerHPText,
+  #enemyHPText {
+    font-size: 10px !important;
+  }
+
+  #playerName,
+  #enemyName {
+    font-size: 11px !important;
+  }
+`;
+
+document.head.appendChild(hudSmallStyle);
+
+// ========================================
 // LOGOUT
 // ========================================
 
@@ -1599,7 +1721,6 @@ $("logoutButton").onclick = async () => {
 
 // ========================================
 // KELUAR SAAT TAB DITUTUP
-// Slot akan otomatis kedaluwarsa jika heartbeat berhenti.
 // ========================================
 
 window.addEventListener("beforeunload",() => {
