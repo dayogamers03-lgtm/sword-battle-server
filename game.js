@@ -1838,3 +1838,181 @@ window.addEventListener("beforeunload",() => {
     });
   }
 });
+
+/* ==========================================
+   UPDATE TAMPILAN SWORD BATTLE
+   - Hilangkan kotak HP kiri dan kanan di HUD
+   - Bar darah di atas kepala tetap ada
+   - Hilangkan tulisan MABAR ONLINE
+   - Tambahkan tombol PAUSE / PLAY
+   - Tambahkan tombol HOME
+========================================== */
+
+(function() {
+  // Hilangkan tulisan MABAR ONLINE saat mulai multiplayer
+  const oldStartGame = startGame;
+
+  startGame = function(mode = "solo") {
+    oldStartGame(mode);
+
+    gamePaused = false;
+
+    if ($("message")) $("message").textContent = "";
+
+    if (pauseButton) pauseButton.textContent = "⏸ PAUSE";
+  };
+
+  // Hilangkan kotak HP HUD bagian atas.
+  // Bar darah di atas kepala karakter tidak disentuh.
+  function hideHealthPanel(nameId, hpId, textId) {
+    const name = $(nameId);
+    const hp = $(hpId);
+    const hpText = $(textId);
+
+    if (!name || !hp || !hpText) return;
+
+    let node = hp;
+
+    for (let i = 0; i < 6 && node; i++) {
+      if (
+        node.contains(name) &&
+        node.contains(hp) &&
+        node.contains(hpText)
+      ) {
+        node.style.display = "none";
+        return;
+      }
+
+      node = node.parentElement;
+    }
+
+    name.style.display = "none";
+    hp.style.display = "none";
+    hpText.style.display = "none";
+  }
+
+  function hideTopHUD() {
+    hideHealthPanel("playerName", "playerHP", "playerHPText");
+    hideHealthPanel("enemyName", "enemyHP", "enemyHPText");
+  }
+
+  hideTopHUD();
+
+  // Pastikan HUD tetap tersembunyi setelah layar game dibuka
+  const oldShowScreen = showScreen;
+
+  showScreen = function(id) {
+    oldShowScreen(id);
+
+    if (id === "gameScreen") {
+      setTimeout(hideTopHUD, 100);
+      setTimeout(hideTopHUD, 500);
+    }
+  };
+
+  // Tombol tambahan
+  let gamePaused = false;
+
+  const controlStyle = document.createElement("style");
+
+  controlStyle.textContent = `
+    #extraGameControls {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 99999;
+      display: none;
+      flex-direction: row;
+      gap: 8px;
+    }
+
+    #extraGameControls button {
+      border: 2px solid white;
+      border-radius: 12px;
+      padding: 10px 13px;
+      background: #e5a52d;
+      color: #171717;
+      font-weight: bold;
+      font-size: 13px;
+      box-shadow: 0 3px 8px #0006;
+    }
+
+    #extraGameControls button:active {
+      transform: scale(.94);
+    }
+  `;
+
+  document.head.appendChild(controlStyle);
+
+  const controls = document.createElement("div");
+  controls.id = "extraGameControls";
+
+  const pauseButton = document.createElement("button");
+  pauseButton.textContent = "⏸ PAUSE";
+
+  const homeButton = document.createElement("button");
+  homeButton.textContent = "⌂ HOME";
+
+  controls.append(pauseButton, homeButton);
+  document.body.appendChild(controls);
+
+  // Tampilkan tombol hanya saat di dalam game
+  const previousShowScreen = showScreen;
+
+  showScreen = function(id) {
+    previousShowScreen(id);
+    controls.style.display =
+      id === "gameScreen" ? "flex" : "none";
+  };
+
+  // PAUSE / PLAY
+  pauseButton.onclick = function() {
+    if (gameEnded || !player) return;
+
+    if (!gamePaused) {
+      gamePaused = true;
+      running = false;
+      stopJoy();
+
+      pauseButton.textContent = "▶ PLAY";
+
+      if ($("message")) {
+        $("message").textContent = "GAME DIJEDA";
+      }
+    } else {
+      gamePaused = false;
+      running = true;
+
+      pauseButton.textContent = "⏸ PAUSE";
+
+      if ($("message")) {
+        $("message").textContent = "";
+      }
+    }
+  };
+
+  // HOME: keluar dari pertandingan dan kembali ke menu
+  homeButton.onclick = async function() {
+    running = false;
+    gamePaused = false;
+    stopJoy();
+
+    if (gameMode === "multi") {
+      await leaveMultiplayer();
+    }
+
+    if ($("result")) {
+      $("result").classList.add("hidden");
+    }
+
+    if ($("message")) {
+      $("message").textContent = "";
+    }
+
+    pauseButton.textContent = "⏸ PAUSE";
+
+    showScreen("menuScreen");
+  };
+
+})();
+
