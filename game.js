@@ -536,7 +536,6 @@ function animateKnight(c,dt,moving) {
     const p = 1 - d.attackAnim / .42;
     const s = Math.sin(p * Math.PI);
 
-    // Ayunan pedang menyilang dan menyamping
     d.rightArm.rotation.x = -s * 1.5;
     d.rightArm.rotation.y = s * 1.1;
     d.rightArm.rotation.z = -s * 1.4;
@@ -557,7 +556,7 @@ function animateKnight(c,dt,moving) {
 }
 
 // ========================================
-// LABEL NAMA PEMAIN
+// NAMA PEMAIN DI ATAS KEPALA
 // ========================================
 
 function makeNameTag(text,color) {
@@ -566,8 +565,6 @@ function makeNameTag(text,color) {
   canvas.height = 128;
 
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "rgba(0,0,0,0.65)";
-  ctx.fillRect(10,10,492,108);
 
   ctx.font = "bold 48px Arial";
   ctx.textAlign = "center";
@@ -576,6 +573,7 @@ function makeNameTag(text,color) {
   ctx.fillText(String(text).slice(0,18),256,64);
 
   const texture = new THREE.CanvasTexture(canvas);
+
   const material = new THREE.SpriteMaterial({
     map:texture,
     transparent:true,
@@ -584,9 +582,86 @@ function makeNameTag(text,color) {
 
   const sprite = new THREE.Sprite(material);
   sprite.scale.set(2.5,.62,1);
-  sprite.position.y = 3.25;
+  sprite.position.y = 3.75;
 
   return sprite;
+}
+
+// ========================================
+// BAR DARAH MERAH DI ATAS KEPALA
+// ========================================
+
+function makeHeadHealthBar() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 32;
+
+  const ctx = canvas.getContext("2d");
+
+  // Latar gelap bar darah
+  ctx.fillStyle = "#222222";
+  ctx.fillRect(0,0,256,32);
+
+  // Isi darah merah
+  ctx.fillStyle = "#ff2020";
+  ctx.fillRect(3,3,250,26);
+
+  const texture = new THREE.CanvasTexture(canvas);
+
+  const material = new THREE.SpriteMaterial({
+    map:texture,
+    transparent:true,
+    depthTest:false
+  });
+
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.set(1.8,.23,1);
+  sprite.position.y = 3.30;
+
+  sprite.userData.canvas = canvas;
+  sprite.userData.context = ctx;
+  sprite.userData.texture = texture;
+
+  return sprite;
+}
+
+function setHeadHealthBar(bar,hp) {
+  if (!bar) return;
+
+  const ctx = bar.userData.context;
+  const canvas = bar.userData.canvas;
+
+  if (!ctx || !canvas) return;
+
+  const health = Math.max(0,Math.min(100,Number(hp)||0));
+
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // Background hitam
+  ctx.fillStyle = "#222222";
+  ctx.fillRect(0,0,256,32);
+
+  // Darah merah
+  ctx.fillStyle = health > 30 ? "#ff2020" : "#ff0000";
+  ctx.fillRect(3,3,250*(health/100),26);
+
+  bar.userData.texture.needsUpdate = true;
+}
+
+// Pasang nama dan darah pada karakter
+function attachPlayerLabels(character,username) {
+  const nameTag = makeNameTag(username,"#ffffff");
+  const healthBar = makeHeadHealthBar();
+
+  character.add(nameTag);
+  character.add(healthBar);
+
+  setHeadHealthBar(healthBar,100);
+
+  character.userData.nameTag = nameTag;
+  character.userData.healthBar = healthBar;
+
+  return {nameTag,healthBar};
 }
 
 // ========================================
@@ -666,6 +741,7 @@ function setupThree() {
   renderer = new THREE.WebGLRenderer({antialias:true});
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
   renderer.setSize(innerWidth,innerHeight);
+
   renderer.shadowMap.enabled = true;
 
   $("gameCanvas").appendChild(renderer.domElement);
@@ -727,7 +803,6 @@ function startGame(mode="solo") {
   $("shootButton").classList.toggle("hidden",!usingBow);
 
   if (gameMode==="multi") {
-    // Setiap slot punya posisi sendiri mengelilingi arena
     const angle = ((playerSlot - 1) / 10) * Math.PI * 2;
     const radius = 8;
 
@@ -737,13 +812,13 @@ function startGame(mode="solo") {
       Math.sin(angle) * radius
     );
 
-    // Semua pemain menghadap ke tengah arena
     player.rotation.y = Math.atan2(
       -player.position.x,
       -player.position.z
     );
 
-    player.add(makeNameTag(profile.username,"#ffffff"));
+    // Nama dan bar darah pemain sendiri
+    attachPlayerLabels(player,profile.username);
 
     enemy = null;
 
@@ -759,6 +834,7 @@ function startGame(mode="solo") {
     scene.add(enemy);
 
     playerHP = 100;
+
     const difficulty = 1+Math.min(profile.wins,30)*.08;
     enemyHP = Math.round(100*difficulty);
 
@@ -772,6 +848,7 @@ function startGame(mode="solo") {
   scene.add(player);
 
   playerHP = 100;
+
   if (gameMode==="multi") enemyHP = 100;
 
   attackCooldown = 0;
@@ -797,6 +874,11 @@ function updateHealth() {
 
   $("playerHPText").textContent = Math.max(0,Math.ceil(playerHP))+" HP";
   $("enemyHPText").textContent = Math.max(0,Math.ceil(enemyHP))+" HP";
+
+  // Update bar darah di atas kepala sendiri
+  if (player && player.userData.healthBar) {
+    setHeadHealthBar(player.userData.healthBar,playerHP);
+  }
 }
 
 // ========================================
@@ -859,6 +941,7 @@ async function joinMultiplayer() {
         if (!payload || payload.id===MP.playerId) return;
 
         const remote = remotePlayers[payload.id];
+
         if (remote && remote.mesh) {
           remote.mesh.userData.attackAnim = .42;
         }
@@ -990,14 +1073,18 @@ function receivePlayerPosition(p) {
 
     mesh.rotation.y = Number(p.rotation) || 0;
 
-    const tag = makeNameTag(p.username || "Pemain","#ffffff");
-    mesh.add(tag);
+    // Nama dan bar darah pemain lain
+    const labels = attachPlayerLabels(
+      mesh,
+      p.username || "Pemain"
+    );
 
     scene.add(mesh);
 
     r = {
       mesh,
-      tag,
+      tag:labels.nameTag,
+      healthBar:labels.healthBar,
       username:p.username || "Pemain",
       slot:p.slot || 0,
       hp:100,
@@ -1016,6 +1103,10 @@ function receivePlayerPosition(p) {
   r.targetRotation = Number(p.rotation) || 0;
 
   r.hp = Number(p.hp ?? 100);
+
+  // Update bar darah pemain lain
+  setHeadHealthBar(r.healthBar,r.hp);
+
   r.slot = p.slot || r.slot;
 
   if (p.username && p.username !== r.username) {
@@ -1023,7 +1114,11 @@ function receivePlayerPosition(p) {
 
     if (r.tag) {
       r.mesh.remove(r.tag);
-      r.tag.material.map.dispose();
+
+      if (r.tag.material.map) {
+        r.tag.material.map.dispose();
+      }
+
       r.tag.material.dispose();
     }
 
@@ -1045,6 +1140,14 @@ function removeRemotePlayer(id) {
   if (r.tag) {
     if (r.tag.material.map) r.tag.material.map.dispose();
     r.tag.material.dispose();
+  }
+
+  if (r.healthBar) {
+    if (r.healthBar.material.map) {
+      r.healthBar.material.map.dispose();
+    }
+
+    r.healthBar.material.dispose();
   }
 
   delete remotePlayers[id];
@@ -1132,6 +1235,9 @@ function receivePlayerAttack(p) {
   $("message").textContent = "KAMU TERKENA SERANGAN!";
   updateHealth();
 
+  // Kirim HP terbaru supaya pemain lain melihat bar darah berubah
+  sendMyPosition();
+
   if (playerHP<=0) {
     loseGame();
   }
@@ -1201,7 +1307,6 @@ function shootArrow() {
     return;
   }
 
-  // Arah depan karakter
   const direction = new THREE.Vector3(
     Math.sin(player.rotation.y),
     0,
@@ -1220,7 +1325,6 @@ function shootArrow() {
     emissiveIntensity:.25
   });
 
-  // Batang panah memanjang pada sumbu Y
   const shaft = new THREE.Mesh(
     new THREE.CylinderGeometry(.025,.025,.9,8),
     material
@@ -1228,7 +1332,6 @@ function shootArrow() {
 
   arrow.add(shaft);
 
-  // Ujung panah mengarah ke +Y sebelum diputar
   const head = new THREE.Mesh(
     new THREE.ConeGeometry(.09,.25,8),
     material
@@ -1243,7 +1346,6 @@ function shootArrow() {
     player.position.z+direction.z*.8
   );
 
-  // Putar seluruh panah agar sumbu Y menghadap arah terbang
   arrow.quaternion.setFromUnitVectors(
     new THREE.Vector3(0,1,0),
     direction.clone().normalize()
@@ -1287,6 +1389,7 @@ function updateProjectiles(dt) {
         enemy.userData.dead=true;
         winGame();
       }
+
       continue;
     }
 
@@ -1452,7 +1555,6 @@ function updateGame(dt) {
   if (gameMode==="multi") {
     syncTimer += dt;
 
-    // Kirim posisi 20 kali per detik
     if (syncTimer>=.05) {
       syncTimer=0;
       sendMyPosition();
@@ -1591,7 +1693,11 @@ joy.addEventListener("pointerdown",e => {
   if (!running) return;
 
   joyPointer=e.pointerId;
-  try { joy.setPointerCapture(e.pointerId); } catch(error) {}
+
+  try {
+    joy.setPointerCapture(e.pointerId);
+  } catch(error) {}
+
   moveJoy(e);
 });
 
