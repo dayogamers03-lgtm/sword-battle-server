@@ -1,9 +1,13 @@
- 
-const SUPABASE_URL = "https://vpwtvwneglmllheentra.supabase.co";
-const SUPABASE_KEY = "sb_publishable_6aSDqVyM25nzndPxoMUG8Q_T2A8H9KO";
-
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-window.sb = sb;
+  let user = null, profile = null;
+let scene, camera, renderer, clock;
+let player, enemy;
+let running = false, gameEnded = false;
+let playerHP = 100, enemyHP = 100;
+let attackCooldown = 0, enemyCooldown = 0;
+let attackAnim = 0, jumpVelocity = 0;
+let joystick = { x: 0, y: 0 };
+let arenaLimit = 45;
+let projectiles = [];
 
 let user = null, profile = null;
 let scene, camera, renderer, clock;
