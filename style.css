@@ -3,7 +3,9 @@
   box-sizing: border-box;
 }
 
-body {
+html, body {
+  width: 100%;
+  height: 100%;
   margin: 0;
   background: #101c2b;
   color: white;
@@ -11,7 +13,9 @@ body {
   overflow: hidden;
 }
 
-button,input,select { font: inherit; }
+button, input, select {
+  font: inherit;
+}
 
 button {
   border: 0;
@@ -22,11 +26,14 @@ button {
   padding: 13px;
   margin: 5px;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
-button:active { transform: scale(.95); }
+button:active {
+  transform: scale(.95);
+}
 
-input,select {
+input, select {
   width: 100%;
   padding: 13px;
   margin: 7px 0;
@@ -36,6 +43,11 @@ input,select {
   color: white;
 }
 
+.hidden {
+  display: none !important;
+}
+
+/* SEMUA HALAMAN */
 .screen {
   position: fixed;
   inset: 0;
@@ -44,36 +56,74 @@ input,select {
   align-items: center;
   background: linear-gradient(135deg,#101c2b,#233d58);
   z-index: 10;
-  padding: 15px;
+  padding: 12px;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
-.hidden { display: none !important; }
-
+/* PANEL LANDSCAPE */
 .panel {
-  width: min(420px,95vw);
+  width: min(760px, 96vw);
+  max-height: 94vh;
+  overflow-y: auto;
   background: #17283c;
   border: 1px solid #52647a;
   border-radius: 18px;
-  padding: 22px;
+  padding: 20px;
   text-align: center;
   box-shadow: 0 10px 35px #0008;
 }
 
-.panel h1 { font-size: 24px; color: #ffc65c; }
-.panel h2 { font-size: 19px; }
-.panel button { width: 100%; display: block; }
+.panel h1 {
+  font-size: clamp(20px, 3vw, 28px);
+  color: #ffc65c;
+  margin: 5px 0 12px;
+}
 
-.secondary { background: #40546c; color: white; }
+.panel h2 {
+  font-size: 19px;
+}
 
-#authMessage,#roomMessage {
+.panel button {
+  width: 100%;
+  display: block;
+}
+
+.secondary {
+  background: #40546c;
+  color: white;
+}
+
+#authMessage, #roomMessage {
   min-height: 20px;
   color: #ffd36b;
   font-size: 13px;
 }
 
+/* LOGIN */
+#authScreen .panel {
+  width: min(650px, 94vw);
+}
+
+#authScreen input,
+#authScreen select {
+  max-width: 100%;
+}
+
+/* MENU */
+#menuScreen .panel {
+  width: min(760px, 95vw);
+}
+
+#menuScreen .panel > button {
+  width: calc(50% - 14px);
+  display: inline-block;
+  vertical-align: top;
+}
+
 .stats {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(4, 1fr);
   gap: 8px;
   margin: 15px 0;
 }
@@ -107,10 +157,17 @@ input,select {
   transition: width .3s;
 }
 
+/* MULTIPLAYER */
+#multiScreen .panel {
+  width: min(650px, 95vw);
+}
+
 /* GAME */
 #gameScreen {
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100%;
   background: #101c2b;
   overflow: hidden;
 }
@@ -130,7 +187,7 @@ input,select {
 /* HUD */
 #hud {
   position: absolute;
-  top: 12px;
+  top: 10px;
   left: 10px;
   right: 10px;
   display: flex;
@@ -157,18 +214,20 @@ input,select {
   overflow: hidden;
 }
 
-#playerHP,#enemyHP {
+#playerHP, #enemyHP {
   height: 100%;
   width: 100%;
   background: #39d46e;
   transition: width .2s;
 }
 
-#enemyHP { background: #e84c4c; }
+#enemyHP {
+  background: #e84c4c;
+}
 
 #levelHUD {
   position: absolute;
-  top: 105px;
+  top: 95px;
   left: 12px;
   background: #142337dd;
   padding: 8px 13px;
@@ -190,25 +249,25 @@ input,select {
   z-index: 10;
 }
 
-/* KONTROL */
+/* KONTROL GAME */
 #controls {
   position: absolute;
-  bottom: 20px;
+  bottom: 12px;
   left: 0;
   right: 0;
   display: flex;
   justify-content: space-between;
   align-items: end;
-  padding: 0 20px;
+  padding: 0 25px;
   pointer-events: none;
   z-index: 20;
 }
 
 #joystick {
-  width: 125px;
-  height: 125px;
-  min-width: 125px;
-  min-height: 125px;
+  width: 115px;
+  height: 115px;
+  min-width: 115px;
+  min-height: 115px;
   border-radius: 50%;
   background: rgba(255,255,255,.25);
   border: 3px solid rgba(255,255,255,.7);
@@ -223,8 +282,8 @@ input,select {
   position: absolute;
   width: 48px;
   height: 48px;
-  left: 35px;
-  top: 35px;
+  left: 31px;
+  top: 31px;
   border-radius: 50%;
   background: white;
   border: 2px solid #52647a;
@@ -235,7 +294,7 @@ input,select {
 
 #actionButtons {
   display: flex;
-  gap: 6px;
+  gap: 7px;
   pointer-events: auto;
   z-index: 21;
   align-items: center;
@@ -262,7 +321,7 @@ input,select {
   color: white;
 }
 
-/* HASIL */
+/* HASIL PERTANDINGAN */
 #result {
   position: absolute;
   inset: 0;
@@ -273,8 +332,13 @@ input,select {
   z-index: 30;
 }
 
-/* SHOP */
+#result .panel {
+  width: min(500px, 90vw);
+}
+
+/* TOKO */
 .shopPanel {
+  width: min(850px, 96vw);
   max-height: 90vh;
   overflow-y: auto;
 }
@@ -289,7 +353,7 @@ input,select {
 
 #shopItems {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 9px;
   max-height: 55vh;
   overflow-y: auto;
@@ -327,32 +391,94 @@ input,select {
   font-size: 11px;
 }
 
-/* LAYAR LEBAR */
-@media (min-width:700px) {
-  #controls { padding: 0 50px 15px; }
-  #joystick {
-    width: 145px;
-    height: 145px;
-    min-width: 145px;
-    min-height: 145px;
+/* HP DAN KONTROL DI LAYAR PENDEK */
+@media (max-height: 500px) {
+  .screen {
+    padding: 6px;
   }
-  #stick { left: 47.5px; top: 47.5px; }
-}
 
-/* LAYAR PENDEK */
-@media (max-height:500px) {
-  #controls { bottom: 8px; }
-  #joystick {
-    width: 95px;
-    height: 95px;
-    min-width: 95px;
-    min-height: 95px;
+  .panel {
+    padding: 12px;
+    max-height: 96vh;
   }
-  #stick { left: 21px; top: 21px; }
+
+  .panel h1 {
+    font-size: 20px;
+    margin: 3px 0 8px;
+  }
+
+  .panel h2 {
+    font-size: 16px;
+    margin: 5px 0;
+  }
+
+  .panel button {
+    padding: 9px;
+    margin: 3px;
+  }
+
+  .stats {
+    margin: 8px 0;
+    gap: 5px;
+  }
+
+  .stats div {
+    padding: 7px;
+  }
+
+  .stats b {
+    font-size: 17px;
+  }
+
+  #controls {
+    bottom: 6px;
+    padding: 0 18px;
+  }
+
+  #joystick {
+    width: 90px;
+    height: 90px;
+    min-width: 90px;
+    min-height: 90px;
+  }
+
+  #stick {
+    left: 19px;
+    top: 19px;
+  }
+
   #actionButtons button {
     width: 58px;
     height: 58px;
     min-width: 58px;
     font-size: 20px;
+  }
+
+  #actionButtons small {
+    font-size: 8px;
+  }
+
+  #levelHUD {
+    top: 75px;
+  }
+
+  #shopItems {
+    grid-template-columns: repeat(3, 1fr);
+    max-height: 45vh;
+  }
+
+  .shopPreview {
+    height: 45px;
+  }
+}
+
+/* HP DI HP KECIL / POTRET SEBAGAI CADANGAN */
+@media (max-width: 500px) and (orientation: portrait) {
+  .stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  #shopItems {
+    grid-template-columns: repeat(2, 1fr);
   }
 }
