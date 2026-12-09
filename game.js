@@ -390,7 +390,7 @@ $("closeShop").onclick = () => {
 };
 
 // ========================================
-// KARAKTER BARU SEPERTI GAMBAR
+// KARAKTER
 // ========================================
 
 function makeKnight(color) {
@@ -434,28 +434,18 @@ function makeKnight(color) {
     return mesh;
   }
 
-  // Grup badan utama
   const body = new THREE.Group();
   body.position.y = 1.48;
   group.add(body);
 
-  // Badan kotak membulat
-  addPart(
-    body,
-    new THREE.BoxGeometry(.96,1.16,.58),
-    bodyMat,
-    0,0,0
-  );
-
-  // Bulatan kecil pada sudut badan agar terlihat membulat
-  const cornerRadius = .13;
+  addPart(body,new THREE.BoxGeometry(.96,1.16,.58),bodyMat,0,0,0);
 
   for (const x of [-.35,.35]) {
     for (const y of [-.43,.43]) {
       for (const z of [-.20,.20]) {
         addPart(
           body,
-          new THREE.SphereGeometry(cornerRadius,12,12),
+          new THREE.SphereGeometry(.13,12,12),
           bodyMat,
           x,y,z
         );
@@ -463,7 +453,6 @@ function makeKnight(color) {
     }
   }
 
-  // Kepala bulat besar
   const head = addPart(
     body,
     new THREE.SphereGeometry(.43,32,24),
@@ -471,30 +460,11 @@ function makeKnight(color) {
     0,.86,0
   );
 
-  // Leher kecil
-  addPart(
-    body,
-    new THREE.CylinderGeometry(.16,.18,.18,16),
-    bodyMat,
-    0,.57,0
-  );
+  addPart(body,new THREE.CylinderGeometry(.16,.18,.18,16),bodyMat,0,.57,0);
 
-  // Bahu kiri dan kanan
-  addPart(
-    body,
-    new THREE.SphereGeometry(.25,16,16),
-    bodyMat,
-    -.53,.42,0
-  );
+  addPart(body,new THREE.SphereGeometry(.25,16,16),bodyMat,-.53,.42,0);
+  addPart(body,new THREE.SphereGeometry(.25,16,16),bodyMat,.53,.42,0);
 
-  addPart(
-    body,
-    new THREE.SphereGeometry(.25,16,16),
-    bodyMat,
-    .53,.42,0
-  );
-
-  // Kaki kiri
   const leftLeg = new THREE.Group();
   leftLeg.position.set(-.25,-.57,0);
   body.add(leftLeg);
@@ -506,7 +476,6 @@ function makeKnight(color) {
     0,-.34,0
   );
 
-  // Kaki kanan
   const rightLeg = new THREE.Group();
   rightLeg.position.set(.25,-.57,0);
   body.add(rightLeg);
@@ -518,7 +487,6 @@ function makeKnight(color) {
     0,-.34,0
   );
 
-  // Tangan kiri
   const leftArm = new THREE.Group();
   leftArm.position.set(-.62,.35,0);
   body.add(leftArm);
@@ -530,7 +498,6 @@ function makeKnight(color) {
     0,-.31,0
   );
 
-  // Tangan kanan
   const rightArm = new THREE.Group();
   rightArm.position.set(.62,.35,0);
   body.add(rightArm);
@@ -542,53 +509,33 @@ function makeKnight(color) {
     0,-.31,0
   );
 
-  // Telapak tangan kanan
-  addPart(
-    rightArm,
-    new THREE.SphereGeometry(.19,16,16),
-    armMat,
-    0,-.62,.04
-  );
+  addPart(rightArm,new THREE.SphereGeometry(.19,16,16),armMat,0,-.62,.04);
+  addPart(leftArm,new THREE.SphereGeometry(.19,16,16),armMat,0,-.62,.04);
 
-  // Telapak tangan kiri
-  addPart(
-    leftArm,
-    new THREE.SphereGeometry(.19,16,16),
-    armMat,
-    0,-.62,.04
-  );
-
-  // ======================================
-  // PEDANG DIPEGANG TANGAN KANAN
-  // ======================================
-
+  // PEDANG
   const sword = new THREE.Group();
 
-  // Gagang pedang
-  const handle = addPart(
+  addPart(
     sword,
     new THREE.CylinderGeometry(.055,.065,.32,10),
     handleMat,
     0,-.10,0
   );
 
-  // Pelindung tangan
-  const guard = addPart(
+  addPart(
     sword,
     new THREE.BoxGeometry(.42,.075,.13),
     darkMetal,
     0,.09,0
   );
 
-  // Bilah pedang
-  const blade = addPart(
+  addPart(
     sword,
     new THREE.BoxGeometry(.105,.95,.055),
     swordMat,
     0,.60,0
   );
 
-  // Ujung pedang
   const tip = addPart(
     sword,
     new THREE.ConeGeometry(.075,.23,4),
@@ -598,7 +545,6 @@ function makeKnight(color) {
 
   tip.rotation.y = Math.PI/4;
 
-  // Ujung gagang
   addPart(
     sword,
     new THREE.SphereGeometry(.085,12,12),
@@ -606,15 +552,10 @@ function makeKnight(color) {
     0,-.29,0
   );
 
-  // Pedang ditempatkan tepat pada genggaman
   sword.position.set(0,-.64,.16);
-  sword.rotation.set(0,0,0);
   rightArm.add(sword);
 
-  // ======================================
   // BUSUR
-  // ======================================
-
   const bow = new THREE.Group();
 
   const bowCurve = new THREE.Mesh(
@@ -638,7 +579,6 @@ function makeKnight(color) {
   rightArm.add(bow);
   bow.visible = false;
 
-  // Simpan bagian karakter untuk animasi
   group.userData.sword = sword;
   group.userData.bow = bow;
   group.userData.body = body;
@@ -668,11 +608,12 @@ function triggerKnightAttack(character,type="side") {
   character.userData.attackAnim = .48;
   character.userData.attackType = type;
 
+  // Reset posisi tangan sebelum animasi dimulai
   character.userData.rightArm.rotation.set(0,0,0);
 }
 
 // ========================================
-// ANIMASI KARAKTER DAN PEDANG
+// ANIMASI KARAKTER - DIPERBAIKI
 // ========================================
 
 function animateKnight(c,dt,moving) {
@@ -686,71 +627,97 @@ function animateKnight(c,dt,moving) {
     ? Math.sin(d.walkTime)*.55
     : Math.sin(d.walkTime)*.025;
 
+  // Kaki berjalan
   d.leftLeg.rotation.x = swing;
   d.rightLeg.rotation.x = -swing;
 
+  // Tangan kiri ikut bergerak saat berjalan
   d.leftArm.rotation.x = -swing*.45;
+  d.leftArm.rotation.y = 0;
   d.leftArm.rotation.z = 0;
 
+  // Badan hanya naik turun sedikit saat berjalan.
+  // Tidak diputar ketika menyerang agar karakter tidak rebah.
   d.body.position.y = 1.48 +
     (moving ? Math.abs(Math.sin(d.walkTime*2))*.045 : 0);
 
-  // Animasi serangan pedang
+  // ======================================
+  // ANIMASI AYUNAN PEDANG
+  // ======================================
+
   if (d.attackAnim > 0) {
     d.attackAnim = Math.max(0,d.attackAnim-dt);
 
     const duration = .48;
     const p = 1-(d.attackAnim/duration);
-    const s = Math.sin(p*Math.PI);
 
     const arm = d.rightArm;
-    const type = d.attackType || "side";
 
-    if (type==="side") {
-      // Tebasan menyamping
-      arm.rotation.x = -.75 + s*.15;
-      arm.rotation.y = s*1.15;
-      arm.rotation.z = -s*1.45;
+    // Fase 1: tangan menarik pedang ke belakang
+    // Fase 2: tangan mengayun pedang ke depan
+    // Fase 3: tangan kembali ke posisi normal
 
-      d.body.rotation.y = s*.22;
-      d.body.rotation.z = -s*.08;
+    let angleZ = 0;
+    let angleX = 0;
+    let angleY = 0;
 
-    } else if (type==="down") {
-      // Pedang diangkat dahulu lalu ditebas ke bawah
-      const smooth = p*p*(3-2*p);
+    if (p < .28) {
+      // Tarik pedang ke belakang
+      const t = p/.28;
+      const smooth = t*t*(3-2*t);
 
-      arm.rotation.x = -2.25 + smooth*2.15;
-      arm.rotation.y = -.12;
-      arm.rotation.z = -s*.35;
+      angleZ = -1.05*smooth;
+      angleX = -.25*smooth;
+      angleY = -.12*smooth;
 
-      d.body.rotation.x = s*.16;
-      d.body.rotation.y = -.10;
+    } else if (p < .68) {
+      // Tebasan pedang dari belakang ke depan
+      const t = (p-.28)/.40;
+      const smooth = t*t*(3-2*t);
 
-    } else if (type==="up") {
-      // Pedang dari bawah diayunkan ke atas
-      const smooth = p*p*(3-2*p);
+      angleZ = -1.05 + 1.85*smooth;
+      angleX = -.25 + .45*smooth;
+      angleY = -.12 + .20*smooth;
 
-      arm.rotation.x = -.05 - smooth*2.0;
-      arm.rotation.y = .12;
-      arm.rotation.z = s*.35;
+    } else {
+      // Kembalikan tangan ke posisi awal
+      const t = (p-.68)/.32;
+      const smooth = t*t*(3-2*t);
 
-      d.body.rotation.x = -s*.16;
-      d.body.rotation.y = .10;
+      angleZ = .80*(1-smooth);
+      angleX = .20*(1-smooth);
+      angleY = .08*(1-smooth);
     }
 
+    // Variasi jenis tebasan tanpa memutar badan
+    if (d.attackType==="down") {
+      angleX -= .35;
+    } else if (d.attackType==="up") {
+      angleX += .35;
+    }
+
+    arm.rotation.x = angleX;
+    arm.rotation.y = angleY;
+    arm.rotation.z = angleZ;
+
+    // PENTING:
+    // Badan tidak diputar saat serangan.
+    d.body.rotation.set(0,0,0);
+
   } else {
-    // Posisi normal saat tidak menyerang
+    // Posisi tangan normal setelah serangan selesai
     d.rightArm.rotation.x = 0;
     d.rightArm.rotation.y = 0;
     d.rightArm.rotation.z = 0;
 
-    d.body.rotation.x = 0;
-    d.body.rotation.y = 0;
+    d.body.rotation.set(0,0,0);
   }
 
+  // Animasi terkena serangan hanya sedikit bergoyang.
+  // Tidak mengubah kemiringan badan secara berlebihan.
   if (d.hitAnim > 0) {
     d.hitAnim = Math.max(0,d.hitAnim-dt);
-    d.body.rotation.z += Math.sin(d.hitAnim/.2*Math.PI)*.3;
+    d.body.rotation.z = Math.sin(d.hitAnim/.2*Math.PI)*.08;
   } else if (!d.dead && d.attackAnim<=0) {
     d.body.rotation.z = 0;
   }
@@ -1456,7 +1423,6 @@ function playerAttack() {
 
   attackCooldown = .55;
 
-  // Ganti jenis serangan secara bergantian
   const attackTypes = ["side","down","up"];
   const attackType = attackTypes[attackSequence % attackTypes.length];
   attackSequence++;
@@ -2050,9 +2016,7 @@ window.addEventListener("beforeunload",() => {
 });
 
 // ========================================
-// UPDATE TAMPILAN SWORD BATTLE
-// HUD DISEMBUNYIKAN, BAR KEPALA TETAP ADA
-// PAUSE / PLAY DAN HOME
+// HUD, PAUSE / PLAY DAN HOME
 // ========================================
 
 (function() {
@@ -2154,7 +2118,6 @@ window.addEventListener("beforeunload",() => {
       id==="gameScreen" ? "flex" : "none";
   };
 
-  // PAUSE / PLAY
   pauseButton.onclick = function() {
     if (gameEnded || !player) return;
 
@@ -2180,7 +2143,6 @@ window.addEventListener("beforeunload",() => {
     }
   };
 
-  // HOME
   homeButton.onclick = async function() {
     running = false;
     gamePaused = false;
@@ -2203,7 +2165,6 @@ window.addEventListener("beforeunload",() => {
     showScreen("menuScreen");
   };
 
-  // Reset pause setiap kali game dimulai
   const originalStartGame = startGame;
 
   startGame = function(mode="solo") {
