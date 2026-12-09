@@ -5,6 +5,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="theme-color" content="#101c2b">
+  <meta name="screen-orientation" content="landscape">
+  <meta name="x5-orientation" content="landscape">
   <title>Sword Battle 3D</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -108,6 +110,32 @@
       </div>
     </div>
   </section>
+
+  <!-- MEMINTA LANDSCAPE -->
+  <script>
+    async function aktifkanLandscape() {
+      try {
+        if (!document.fullscreenElement &&
+            document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen();
+        }
+
+        if (screen.orientation &&
+            screen.orientation.lock) {
+          await screen.orientation.lock("landscape");
+        }
+      } catch (error) {
+        console.log("Landscape tidak didukung browser:", error);
+      }
+    }
+
+    // Meminta Landscape setelah pengguna menyentuh layar.
+    document.addEventListener(
+      "pointerdown",
+      aktifkanLandscape,
+      { once: true }
+    );
+  </script>
 
   <!-- LIBRARY -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
