@@ -1,5 +1,4 @@
- 
-// ========================================
+ // ========================================
 // SWORD BATTLE 3D - MULTIPLAYER 10 PLAYER
 // Memerlukan config.js sebelum game.js
 // ========================================
@@ -18,6 +17,7 @@ let gameMode = "solo";
 let remotePlayers = {};
 let playerSlot = 0;
 let syncTimer = 0;
+let attackSequence = 0;
 
 let inventory = {
   skins: ["default"],
@@ -390,94 +390,235 @@ $("closeShop").onclick = () => {
 };
 
 // ========================================
-// KARAKTER
+// KARAKTER BARU SEPERTI GAMBAR
 // ========================================
 
 function makeKnight(color) {
   const group = new THREE.Group();
 
-  const mat = new THREE.MeshStandardMaterial({
-    color,
-    roughness:.65,
-    metalness:.25
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color:color,
+    roughness:.48,
+    metalness:.12
   });
 
-  const dark = new THREE.MeshStandardMaterial({
-    color:0x263344,
-    metalness:.5,
-    roughness:.4
+  const armMat = new THREE.MeshStandardMaterial({
+    color:0x101722,
+    roughness:.55,
+    metalness:.15
   });
 
-  const skin = new THREE.MeshStandardMaterial({color:0xd7a17c});
+  const swordMat = new THREE.MeshStandardMaterial({
+    color:0xdde8f5,
+    metalness:.9,
+    roughness:.18
+  });
 
-  function part(parent,geo,material,x,y,z) {
-    const m = new THREE.Mesh(geo,material);
-    m.position.set(x,y,z);
-    m.castShadow = true;
-    parent.add(m);
-    return m;
+  const handleMat = new THREE.MeshStandardMaterial({
+    color:0x80502b,
+    roughness:.8
+  });
+
+  const darkMetal = new THREE.MeshStandardMaterial({
+    color:0x273443,
+    metalness:.65,
+    roughness:.35
+  });
+
+  function addPart(parent,geometry,material,x,y,z) {
+    const mesh = new THREE.Mesh(geometry,material);
+    mesh.position.set(x,y,z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
   }
 
+  // Grup badan utama
   const body = new THREE.Group();
-  body.position.y = 1.4;
+  body.position.y = 1.48;
   group.add(body);
 
-  part(body,new THREE.BoxGeometry(.85,1,.48),mat,0,0,0);
-  part(body,new THREE.SphereGeometry(.32,16,16),mat,0,.75,0);
-  part(body,new THREE.BoxGeometry(.12,.1,.1),skin,0,.73,.28);
+  // Badan kotak membulat
+  addPart(
+    body,
+    new THREE.BoxGeometry(.96,1.16,.58),
+    bodyMat,
+    0,0,0
+  );
 
+  // Bulatan kecil pada sudut badan agar terlihat membulat
+  const cornerRadius = .13;
+
+  for (const x of [-.35,.35]) {
+    for (const y of [-.43,.43]) {
+      for (const z of [-.20,.20]) {
+        addPart(
+          body,
+          new THREE.SphereGeometry(cornerRadius,12,12),
+          bodyMat,
+          x,y,z
+        );
+      }
+    }
+  }
+
+  // Kepala bulat besar
+  const head = addPart(
+    body,
+    new THREE.SphereGeometry(.43,32,24),
+    bodyMat,
+    0,.86,0
+  );
+
+  // Leher kecil
+  addPart(
+    body,
+    new THREE.CylinderGeometry(.16,.18,.18,16),
+    bodyMat,
+    0,.57,0
+  );
+
+  // Bahu kiri dan kanan
+  addPart(
+    body,
+    new THREE.SphereGeometry(.25,16,16),
+    bodyMat,
+    -.53,.42,0
+  );
+
+  addPart(
+    body,
+    new THREE.SphereGeometry(.25,16,16),
+    bodyMat,
+    .53,.42,0
+  );
+
+  // Kaki kiri
   const leftLeg = new THREE.Group();
-  leftLeg.position.set(-.22,-.5,0);
+  leftLeg.position.set(-.25,-.57,0);
   body.add(leftLeg);
-  part(leftLeg,new THREE.BoxGeometry(.32,.8,.35),mat,0,-.4,0);
 
+  addPart(
+    leftLeg,
+    new THREE.CapsuleGeometry(.21,.60,6,12),
+    bodyMat,
+    0,-.34,0
+  );
+
+  // Kaki kanan
   const rightLeg = new THREE.Group();
-  rightLeg.position.set(.22,-.5,0);
+  rightLeg.position.set(.25,-.57,0);
   body.add(rightLeg);
-  part(rightLeg,new THREE.BoxGeometry(.32,.8,.35),mat,0,-.4,0);
 
+  addPart(
+    rightLeg,
+    new THREE.CapsuleGeometry(.21,.60,6,12),
+    bodyMat,
+    0,-.34,0
+  );
+
+  // Tangan kiri
   const leftArm = new THREE.Group();
-  leftArm.position.set(-.55,.25,0);
+  leftArm.position.set(-.62,.35,0);
   body.add(leftArm);
-  part(leftArm,new THREE.BoxGeometry(.28,.65,.3),dark,0,-.25,0);
 
+  addPart(
+    leftArm,
+    new THREE.CapsuleGeometry(.22,.52,6,12),
+    armMat,
+    0,-.31,0
+  );
+
+  // Tangan kanan
   const rightArm = new THREE.Group();
-  rightArm.position.set(.55,.25,0);
+  rightArm.position.set(.62,.35,0);
   body.add(rightArm);
-  part(rightArm,new THREE.BoxGeometry(.28,.65,.3),dark,0,-.25,0);
+
+  addPart(
+    rightArm,
+    new THREE.CapsuleGeometry(.22,.52,6,12),
+    armMat,
+    0,-.31,0
+  );
+
+  // Telapak tangan kanan
+  addPart(
+    rightArm,
+    new THREE.SphereGeometry(.19,16,16),
+    armMat,
+    0,-.62,.04
+  );
+
+  // Telapak tangan kiri
+  addPart(
+    leftArm,
+    new THREE.SphereGeometry(.19,16,16),
+    armMat,
+    0,-.62,.04
+  );
+
+  // ======================================
+  // PEDANG DIPEGANG TANGAN KANAN
+  // ======================================
 
   const sword = new THREE.Group();
 
-  const blade = new THREE.Mesh(
-    new THREE.BoxGeometry(.09,1.15,.045),
-    new THREE.MeshStandardMaterial({
-      color:0xdde8f5,
-      metalness:.85,
-      roughness:.2
-    })
+  // Gagang pedang
+  const handle = addPart(
+    sword,
+    new THREE.CylinderGeometry(.055,.065,.32,10),
+    handleMat,
+    0,-.10,0
   );
-  blade.position.y = .65;
-  sword.add(blade);
 
-  const guard = new THREE.Mesh(
-    new THREE.BoxGeometry(.42,.09,.12),dark
+  // Pelindung tangan
+  const guard = addPart(
+    sword,
+    new THREE.BoxGeometry(.42,.075,.13),
+    darkMetal,
+    0,.09,0
   );
-  sword.add(guard);
 
-  const handle = new THREE.Mesh(
-    new THREE.BoxGeometry(.11,.35,.11),
-    new THREE.MeshStandardMaterial({color:0x80502b})
+  // Bilah pedang
+  const blade = addPart(
+    sword,
+    new THREE.BoxGeometry(.105,.95,.055),
+    swordMat,
+    0,.60,0
   );
-  handle.position.y = -.18;
-  sword.add(handle);
 
-  sword.position.set(.05,-.35,.16);
+  // Ujung pedang
+  const tip = addPart(
+    sword,
+    new THREE.ConeGeometry(.075,.23,4),
+    swordMat,
+    0,1.18,0
+  );
+
+  tip.rotation.y = Math.PI/4;
+
+  // Ujung gagang
+  addPart(
+    sword,
+    new THREE.SphereGeometry(.085,12,12),
+    darkMetal,
+    0,-.29,0
+  );
+
+  // Pedang ditempatkan tepat pada genggaman
+  sword.position.set(0,-.64,.16);
+  sword.rotation.set(0,0,0);
   rightArm.add(sword);
+
+  // ======================================
+  // BUSUR
+  // ======================================
 
   const bow = new THREE.Group();
 
   const bowCurve = new THREE.Mesh(
-    new THREE.TorusGeometry(.48,.045,8,24,Math.PI),
+    new THREE.TorusGeometry(.40,.045,8,24,Math.PI),
     new THREE.MeshStandardMaterial({color:0x9b572b})
   );
 
@@ -485,26 +626,31 @@ function makeKnight(color) {
   bow.add(bowCurve);
 
   const bowString = new THREE.Mesh(
-    new THREE.CylinderGeometry(.012,.012,.9,6),
+    new THREE.CylinderGeometry(.012,.012,.8,6),
     new THREE.MeshStandardMaterial({color:0xffffff})
   );
 
   bowString.position.x = .02;
   bow.add(bowString);
-  bow.position.set(.05,-.35,.2);
+
+  bow.position.set(0,-.62,.18);
   bow.rotation.z = Math.PI/2;
   rightArm.add(bow);
   bow.visible = false;
 
+  // Simpan bagian karakter untuk animasi
   group.userData.sword = sword;
   group.userData.bow = bow;
   group.userData.body = body;
+  group.userData.head = head;
   group.userData.leftLeg = leftLeg;
   group.userData.rightLeg = rightLeg;
   group.userData.leftArm = leftArm;
   group.userData.rightArm = rightArm;
+
   group.userData.walkTime = 0;
   group.userData.attackAnim = 0;
+  group.userData.attackType = "side";
   group.userData.hitAnim = 0;
   group.userData.dead = false;
   group.userData.deathTime = 0;
@@ -512,45 +658,100 @@ function makeKnight(color) {
   return group;
 }
 
+// ========================================
+// MEMULAI ANIMASI SERANGAN
+// ========================================
+
+function triggerKnightAttack(character,type="side") {
+  if (!character) return;
+
+  character.userData.attackAnim = .48;
+  character.userData.attackType = type;
+
+  character.userData.rightArm.rotation.set(0,0,0);
+}
+
+// ========================================
+// ANIMASI KARAKTER DAN PEDANG
+// ========================================
+
 function animateKnight(c,dt,moving) {
   if (!c) return;
 
   const d = c.userData;
+
   d.walkTime += dt * (moving ? 10 : 2);
 
   const swing = moving
-    ? Math.sin(d.walkTime)*.65
-    : Math.sin(d.walkTime)*.035;
+    ? Math.sin(d.walkTime)*.55
+    : Math.sin(d.walkTime)*.025;
 
   d.leftLeg.rotation.x = swing;
   d.rightLeg.rotation.x = -swing;
-  d.leftArm.rotation.x = -swing*.7;
-  d.rightArm.rotation.x = swing*.7;
 
-  d.body.position.y = 1.4 +
-    (moving ? Math.abs(Math.sin(d.walkTime*2))*.06 : 0);
+  d.leftArm.rotation.x = -swing*.45;
+  d.leftArm.rotation.z = 0;
 
+  d.body.position.y = 1.48 +
+    (moving ? Math.abs(Math.sin(d.walkTime*2))*.045 : 0);
+
+  // Animasi serangan pedang
   if (d.attackAnim > 0) {
-    d.attackAnim = Math.max(0, d.attackAnim - dt);
+    d.attackAnim = Math.max(0,d.attackAnim-dt);
 
-    const p = 1 - d.attackAnim / .42;
-    const s = Math.sin(p * Math.PI);
+    const duration = .48;
+    const p = 1-(d.attackAnim/duration);
+    const s = Math.sin(p*Math.PI);
 
-    d.rightArm.rotation.x = -s * 1.5;
-    d.rightArm.rotation.y = s * 1.1;
-    d.rightArm.rotation.z = -s * 1.4;
+    const arm = d.rightArm;
+    const type = d.attackType || "side";
 
-    d.body.rotation.y = s * .18;
+    if (type==="side") {
+      // Tebasan menyamping
+      arm.rotation.x = -.75 + s*.15;
+      arm.rotation.y = s*1.15;
+      arm.rotation.z = -s*1.45;
+
+      d.body.rotation.y = s*.22;
+      d.body.rotation.z = -s*.08;
+
+    } else if (type==="down") {
+      // Pedang diangkat dahulu lalu ditebas ke bawah
+      const smooth = p*p*(3-2*p);
+
+      arm.rotation.x = -2.25 + smooth*2.15;
+      arm.rotation.y = -.12;
+      arm.rotation.z = -s*.35;
+
+      d.body.rotation.x = s*.16;
+      d.body.rotation.y = -.10;
+
+    } else if (type==="up") {
+      // Pedang dari bawah diayunkan ke atas
+      const smooth = p*p*(3-2*p);
+
+      arm.rotation.x = -.05 - smooth*2.0;
+      arm.rotation.y = .12;
+      arm.rotation.z = s*.35;
+
+      d.body.rotation.x = -s*.16;
+      d.body.rotation.y = .10;
+    }
+
   } else {
+    // Posisi normal saat tidak menyerang
+    d.rightArm.rotation.x = 0;
     d.rightArm.rotation.y = 0;
     d.rightArm.rotation.z = 0;
+
+    d.body.rotation.x = 0;
     d.body.rotation.y = 0;
   }
 
   if (d.hitAnim > 0) {
     d.hitAnim = Math.max(0,d.hitAnim-dt);
-    d.body.rotation.z = Math.sin(d.hitAnim/.2*Math.PI)*.3;
-  } else if (!d.dead) {
+    d.body.rotation.z += Math.sin(d.hitAnim/.2*Math.PI)*.3;
+  } else if (!d.dead && d.attackAnim<=0) {
     d.body.rotation.z = 0;
   }
 }
@@ -582,7 +783,7 @@ function makeNameTag(text,color) {
 
   const sprite = new THREE.Sprite(material);
   sprite.scale.set(2.5,.62,1);
-  sprite.position.y = 3.75;
+  sprite.position.y = 3.85;
 
   return sprite;
 }
@@ -598,11 +799,9 @@ function makeHeadHealthBar() {
 
   const ctx = canvas.getContext("2d");
 
-  // Latar gelap bar darah
   ctx.fillStyle = "#222222";
   ctx.fillRect(0,0,256,32);
 
-  // Isi darah merah
   ctx.fillStyle = "#ff2020";
   ctx.fillRect(3,3,250,26);
 
@@ -616,7 +815,7 @@ function makeHeadHealthBar() {
 
   const sprite = new THREE.Sprite(material);
   sprite.scale.set(1.8,.23,1);
-  sprite.position.y = 3.30;
+  sprite.position.y = 3.38;
 
   sprite.userData.canvas = canvas;
   sprite.userData.context = ctx;
@@ -637,18 +836,15 @@ function setHeadHealthBar(bar,hp) {
 
   ctx.clearRect(0,0,canvas.width,canvas.height);
 
-  // Background hitam
   ctx.fillStyle = "#222222";
   ctx.fillRect(0,0,256,32);
 
-  // Darah merah
   ctx.fillStyle = health > 30 ? "#ff2020" : "#ff0000";
   ctx.fillRect(3,3,250*(health/100),26);
 
   bar.userData.texture.needsUpdate = true;
 }
 
-// Pasang nama dan darah pada karakter
 function attachPlayerLabels(character,username) {
   const nameTag = makeNameTag(username,"#ffffff");
   const healthBar = makeHeadHealthBar();
@@ -788,7 +984,11 @@ function startGame(mode="solo") {
   player.userData.bow.visible = usingBow;
 
   if (equippedWeapon==="goldSword") {
-    player.userData.sword.children[0].material.color.set(0xffd700);
+    player.userData.sword.children.forEach(mesh => {
+      if (mesh.material && mesh.material.color) {
+        mesh.material.color.set(0xffd700);
+      }
+    });
   }
 
   if (equippedWeapon==="fireBow") {
@@ -817,14 +1017,13 @@ function startGame(mode="solo") {
       -player.position.z
     );
 
-    // Nama dan bar darah pemain sendiri
     attachPlayerLabels(player,profile.username);
 
     enemy = null;
 
     $("playerName").textContent = profile.username;
     $("enemyName").textContent = "PEMAIN ONLINE";
-    $("message").textContent = "MABAR ONLINE";
+    $("message").textContent = "";
   } else {
     player.position.set(0,0,5);
     player.rotation.y = Math.PI;
@@ -875,7 +1074,6 @@ function updateHealth() {
   $("playerHPText").textContent = Math.max(0,Math.ceil(playerHP))+" HP";
   $("enemyHPText").textContent = Math.max(0,Math.ceil(enemyHP))+" HP";
 
-  // Update bar darah di atas kepala sendiri
   if (player && player.userData.healthBar) {
     setHeadHealthBar(player.userData.healthBar,playerHP);
   }
@@ -943,7 +1141,10 @@ async function joinMultiplayer() {
         const remote = remotePlayers[payload.id];
 
         if (remote && remote.mesh) {
-          remote.mesh.userData.attackAnim = .42;
+          triggerKnightAttack(
+            remote.mesh,
+            payload.attackType || "side"
+          );
         }
 
         receivePlayerAttack(payload);
@@ -1073,7 +1274,6 @@ function receivePlayerPosition(p) {
 
     mesh.rotation.y = Number(p.rotation) || 0;
 
-    // Nama dan bar darah pemain lain
     const labels = attachPlayerLabels(
       mesh,
       p.username || "Pemain"
@@ -1104,7 +1304,6 @@ function receivePlayerPosition(p) {
 
   r.hp = Number(p.hp ?? 100);
 
-  // Update bar darah pemain lain
   setHeadHealthBar(r.healthBar,r.hp);
 
   r.slot = p.slot || r.slot;
@@ -1184,7 +1383,7 @@ function sendMyPosition() {
 // SERANGAN MULTIPLAYER
 // ========================================
 
-function sendMultiplayerAttack() {
+function sendMultiplayerAttack(type="side") {
   if (!MP.active || !MP.channel || !player) return;
 
   MP.channel.send({
@@ -1195,7 +1394,8 @@ function sendMultiplayerAttack() {
       x:player.position.x,
       z:player.position.z,
       rotation:player.rotation.y,
-      weapon:equippedWeapon
+      weapon:equippedWeapon,
+      attackType:type
     }
   });
 }
@@ -1235,7 +1435,6 @@ function receivePlayerAttack(p) {
   $("message").textContent = "KAMU TERKENA SERANGAN!";
   updateHealth();
 
-  // Kirim HP terbaru supaya pemain lain melihat bar darah berubah
   sendMyPosition();
 
   if (playerHP<=0) {
@@ -1256,10 +1455,16 @@ function playerAttack() {
   }
 
   attackCooldown = .55;
-  player.userData.attackAnim = .42;
+
+  // Ganti jenis serangan secara bergantian
+  const attackTypes = ["side","down","up"];
+  const attackType = attackTypes[attackSequence % attackTypes.length];
+  attackSequence++;
+
+  triggerKnightAttack(player,attackType);
 
   if (gameMode==="multi") {
-    sendMultiplayerAttack();
+    sendMultiplayerAttack(attackType);
     $("message").textContent = "MENYERANG!";
     return;
   }
@@ -1299,10 +1504,10 @@ function shootArrow() {
   if (!running || gameEnded || attackCooldown>0) return;
 
   attackCooldown = .75;
-  player.userData.attackAnim = .3;
+  triggerKnightAttack(player,"side");
 
   if (gameMode==="multi") {
-    sendMultiplayerAttack();
+    sendMultiplayerAttack("side");
     $("message").textContent = "🏹 MENEMBAK!";
     return;
   }
@@ -1536,7 +1741,12 @@ function updateGame(dt) {
 
     if (dist<2.5 && enemyCooldown<=0 && !enemy.userData.dead) {
       enemyCooldown=1.1;
-      enemy.userData.attackAnim=.42;
+
+      const enemyAttackTypes = ["side","down","up"];
+      const enemyAttackType =
+        enemyAttackTypes[Math.floor(Math.random()*enemyAttackTypes.length)];
+
+      triggerKnightAttack(enemy,enemyAttackType);
 
       playerHP -= enemy.userData.damage;
       player.userData.hitAnim=.2;
@@ -1551,7 +1761,7 @@ function updateGame(dt) {
     }
   }
 
-  // MULTIPLAYER: sinkronisasi dan gerakan halus
+  // MULTIPLAYER
   if (gameMode==="multi") {
     syncTimer += dt;
 
@@ -1839,32 +2049,16 @@ window.addEventListener("beforeunload",() => {
   }
 });
 
-/* ==========================================
-   UPDATE TAMPILAN SWORD BATTLE
-   - Hilangkan kotak HP kiri dan kanan di HUD
-   - Bar darah di atas kepala tetap ada
-   - Hilangkan tulisan MABAR ONLINE
-   - Tambahkan tombol PAUSE / PLAY
-   - Tambahkan tombol HOME
-========================================== */
+// ========================================
+// UPDATE TAMPILAN SWORD BATTLE
+// HUD DISEMBUNYIKAN, BAR KEPALA TETAP ADA
+// PAUSE / PLAY DAN HOME
+// ========================================
 
 (function() {
-  // Hilangkan tulisan MABAR ONLINE saat mulai multiplayer
-  const oldStartGame = startGame;
+  let gamePaused = false;
 
-  startGame = function(mode = "solo") {
-    oldStartGame(mode);
-
-    gamePaused = false;
-
-    if ($("message")) $("message").textContent = "";
-
-    if (pauseButton) pauseButton.textContent = "⏸ PAUSE";
-  };
-
-  // Hilangkan kotak HP HUD bagian atas.
-  // Bar darah di atas kepala karakter tidak disentuh.
-  function hideHealthPanel(nameId, hpId, textId) {
+  function hideHealthPanel(nameId,hpId,textId) {
     const name = $(nameId);
     const hp = $(hpId);
     const hpText = $(textId);
@@ -1873,7 +2067,7 @@ window.addEventListener("beforeunload",() => {
 
     let node = hp;
 
-    for (let i = 0; i < 6 && node; i++) {
+    for (let i=0;i<6 && node;i++) {
       if (
         node.contains(name) &&
         node.contains(hp) &&
@@ -1892,26 +2086,22 @@ window.addEventListener("beforeunload",() => {
   }
 
   function hideTopHUD() {
-    hideHealthPanel("playerName", "playerHP", "playerHPText");
-    hideHealthPanel("enemyName", "enemyHP", "enemyHPText");
+    hideHealthPanel("playerName","playerHP","playerHPText");
+    hideHealthPanel("enemyName","enemyHP","enemyHPText");
   }
 
   hideTopHUD();
 
-  // Pastikan HUD tetap tersembunyi setelah layar game dibuka
   const oldShowScreen = showScreen;
 
   showScreen = function(id) {
     oldShowScreen(id);
 
-    if (id === "gameScreen") {
-      setTimeout(hideTopHUD, 100);
-      setTimeout(hideTopHUD, 500);
+    if (id==="gameScreen") {
+      setTimeout(hideTopHUD,100);
+      setTimeout(hideTopHUD,500);
     }
   };
-
-  // Tombol tambahan
-  let gamePaused = false;
 
   const controlStyle = document.createElement("style");
 
@@ -1953,16 +2143,15 @@ window.addEventListener("beforeunload",() => {
   const homeButton = document.createElement("button");
   homeButton.textContent = "⌂ HOME";
 
-  controls.append(pauseButton, homeButton);
+  controls.append(pauseButton,homeButton);
   document.body.appendChild(controls);
 
-  // Tampilkan tombol hanya saat di dalam game
   const previousShowScreen = showScreen;
 
   showScreen = function(id) {
     previousShowScreen(id);
     controls.style.display =
-      id === "gameScreen" ? "flex" : "none";
+      id==="gameScreen" ? "flex" : "none";
   };
 
   // PAUSE / PLAY
@@ -1991,13 +2180,13 @@ window.addEventListener("beforeunload",() => {
     }
   };
 
-  // HOME: keluar dari pertandingan dan kembali ke menu
+  // HOME
   homeButton.onclick = async function() {
     running = false;
     gamePaused = false;
     stopJoy();
 
-    if (gameMode === "multi") {
+    if (gameMode==="multi") {
       await leaveMultiplayer();
     }
 
@@ -2014,5 +2203,16 @@ window.addEventListener("beforeunload",() => {
     showScreen("menuScreen");
   };
 
-})();
+  // Reset pause setiap kali game dimulai
+  const originalStartGame = startGame;
 
+  startGame = function(mode="solo") {
+    originalStartGame(mode);
+    gamePaused = false;
+    pauseButton.textContent = "⏸ PAUSE";
+
+    if ($("message")) {
+      $("message").textContent = "";
+    }
+  };
+})();
