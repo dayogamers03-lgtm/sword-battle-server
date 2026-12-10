@@ -2177,3 +2177,919 @@ window.addEventListener("beforeunload",() => {
     }
   };
 })();
+
+// ======================================================
+// SWORD BATTLE 3D - CHIBI HD + CUSTOM CHARACTER
+// TAMBAHKAN DI PALING BAWAH GAME.JS
+// ======================================================
+
+// ------------------------------
+// PENGATURAN CUSTOM KARAKTER
+// ------------------------------
+
+const defaultAppearance = {
+  bodyColor: "#2879db",
+  armorColor: "#17283f",
+  accessory: "crown"
+};
+
+let characterAppearance = {...defaultAppearance};
+
+function loadCharacterAppearance() {
+  if (!user) return;
+
+  try {
+    const saved = localStorage.getItem(
+      "swordAppearance_" + user.id
+    );
+
+    characterAppearance = saved
+      ? {...defaultAppearance, ...JSON.parse(saved)}
+      : {...defaultAppearance};
+
+  } catch (e) {
+    characterAppearance = {...defaultAppearance};
+  }
+}
+
+function saveCharacterAppearance() {
+  if (!user) return;
+
+  localStorage.setItem(
+    "swordAppearance_" + user.id,
+    JSON.stringify(characterAppearance)
+  );
+}
+
+function getCharacterAppearance() {
+  return {...characterAppearance};
+}
+
+// ------------------------------
+// MODEL CHIBI BARU
+// ------------------------------
+
+function makeKnight(color, appearance = null) {
+  const group = new THREE.Group();
+
+  const look = {
+    ...defaultAppearance,
+    ...(appearance || {})
+  };
+
+  if (!appearance) {
+    look.bodyColor = "#" + Number(color).toString(16).padStart(6,"0");
+  }
+
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: look.bodyColor,
+    roughness: .42,
+    metalness: .12
+  });
+
+  const armorMat = new THREE.MeshStandardMaterial({
+    color: look.armorColor,
+    roughness: .38,
+    metalness: .35
+  });
+
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: 0xffd0a5,
+    roughness: .75
+  });
+
+  const whiteMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: .25
+  });
+
+  const blackMat = new THREE.MeshStandardMaterial({
+    color: 0x171717,
+    roughness: .2
+  });
+
+  const swordMat = new THREE.MeshStandardMaterial({
+    color: 0xe5f3ff,
+    metalness: .95,
+    roughness: .12
+  });
+
+  const handleMat = new THREE.MeshStandardMaterial({
+    color: 0x80502b,
+    roughness: .8
+  });
+
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xffca35,
+    metalness: .75,
+    roughness: .22
+  });
+
+  function part(parent, geometry, material, x, y, z) {
+    const mesh = new THREE.Mesh(
+      geometry,
+      material
+    );
+
+    mesh.position.set(x,y,z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+
+    parent.add(mesh);
+    return mesh;
+  }
+
+  // Badan chibi
+  const body = new THREE.Group();
+  body.position.y = 1.25;
+  group.add(body);
+
+  const torso = part(
+    body,
+    new THREE.SphereGeometry(.43,32,24),
+    bodyMat,
+    0,0,0
+  );
+
+  torso.scale.set(1.05,1.15,.78);
+
+  // Armor dada
+  const chest = part(
+    body,
+    new THREE.SphereGeometry(.34,24,20),
+    armorMat,
+    0,.02,.27
+  );
+
+  chest.scale.set(1.05,.85,.35);
+
+  // Sabuk
+  part(
+    body,
+    new THREE.BoxGeometry(.65,.12,.48),
+    goldMat,
+    0,-.30,0
+  );
+
+  // Kepala besar
+  const head = part(
+    body,
+    new THREE.SphereGeometry(.57,40,32),
+    skinMat,
+    0,.83,.03
+  );
+
+  // Pipi
+  for (const side of [-1,1]) {
+    const cheek = part(
+      body,
+      new THREE.SphereGeometry(.105,16,16),
+      new THREE.MeshStandardMaterial({
+        color:0xffa5a5,
+        roughness:.8
+      }),
+      side*.34,.68,.48
+    );
+
+    cheek.scale.set(1,.65,.25);
+  }
+
+  // Mata
+  for (const side of [-1,1]) {
+    part(
+      body,
+      new THREE.SphereGeometry(.095,20,20),
+      whiteMat,
+      side*.19,.91,.515
+    );
+
+    part(
+      body,
+      new THREE.SphereGeometry(.052,16,16),
+      blackMat,
+      side*.19,.91,.60
+    );
+
+    part(
+      body,
+      new THREE.SphereGeometry(.018,10,10),
+      whiteMat,
+      side*.17,.94,.645
+    );
+  }
+
+  // Mulut
+  const mouth = part(
+    body,
+    new THREE.SphereGeometry(.055,12,12),
+    new THREE.MeshStandardMaterial({color:0x8c3d3d}),
+    0,.70,.54
+  );
+
+  mouth.scale.set(1,.35,.25);
+
+  // Helm
+  const helmet = new THREE.Group();
+  body.add(helmet);
+
+  part(
+    helmet,
+    new THREE.SphereGeometry(.59,32,20,0,Math.PI*2,0,Math.PI*.53),
+    armorMat,
+    0,1.04,.02
+  );
+
+  part(
+    helmet,
+    new THREE.BoxGeometry(1.05,.12,.16),
+    goldMat,
+    0,1.03,.52
+  );
+
+  // Aksesori helm
+  const crown = new THREE.Group();
+  body.add(crown);
+
+  part(
+    crown,
+    new THREE.CylinderGeometry(.06,.12,.35,8),
+    goldMat,
+    0,1.48,.02
+  );
+
+  part(
+    crown,
+    new THREE.SphereGeometry(.13,16,16),
+    new THREE.MeshStandardMaterial({
+      color:0xff3333,
+      metalness:.3
+    }),
+    0,1.68,.02
+  );
+
+  const horns = new THREE.Group();
+  body.add(horns);
+
+  for (const side of [-1,1]) {
+    const horn = part(
+      horns,
+      new THREE.ConeGeometry(.13,.48,8),
+      new THREE.MeshStandardMaterial({
+        color:0xe9e9e9,
+        metalness:.35
+      }),
+      side*.43,1.40,.02
+    );
+
+    horn.rotation.z = side*.35;
+  }
+
+  const wings = new THREE.Group();
+  body.add(wings);
+
+  for (const side of [-1,1]) {
+    const wing = part(
+      wings,
+      new THREE.SphereGeometry(.25,16,16),
+      goldMat,
+      side*.62,.97,-.15
+    );
+
+    wing.scale.set(.45,1.4,.35);
+    wing.rotation.z = side*.5;
+  }
+
+  // Tampilkan aksesori sesuai pilihan
+  crown.visible = look.accessory === "crown";
+  horns.visible = look.accessory === "horns";
+  wings.visible = look.accessory === "wings";
+
+  // Kaki pendek
+  const leftLeg = new THREE.Group();
+  leftLeg.position.set(-.20,-.34,0);
+  body.add(leftLeg);
+
+  const rightLeg = new THREE.Group();
+  rightLeg.position.set(.20,-.34,0);
+  body.add(rightLeg);
+
+  for (const leg of [leftLeg,rightLeg]) {
+    part(
+      leg,
+      new THREE.CapsuleGeometry(.16,.34,6,12),
+      armorMat,
+      0,-.19,0
+    );
+
+    part(
+      leg,
+      new THREE.SphereGeometry(.19,16,12),
+      blackMat,
+      0,-.43,.08
+    );
+  }
+
+  // Tangan pendek
+  const leftArm = new THREE.Group();
+  leftArm.position.set(-.43,.12,0);
+  body.add(leftArm);
+
+  const rightArm = new THREE.Group();
+  rightArm.position.set(.43,.12,0);
+  body.add(rightArm);
+
+  for (const arm of [leftArm,rightArm]) {
+    part(
+      arm,
+      new THREE.CapsuleGeometry(.14,.35,6,12),
+      armorMat,
+      0,-.18,0
+    );
+
+    part(
+      arm,
+      new THREE.SphereGeometry(.15,16,16),
+      skinMat,
+      0,-.40,.03
+    );
+  }
+
+  // Pedang
+  const sword = new THREE.Group();
+
+  part(
+    sword,
+    new THREE.CylinderGeometry(.045,.055,.28,10),
+    handleMat,
+    0,-.10,0
+  );
+
+  part(
+    sword,
+    new THREE.BoxGeometry(.36,.07,.10),
+    goldMat,
+    0,.08,0
+  );
+
+  part(
+    sword,
+    new THREE.BoxGeometry(.085,.85,.045),
+    swordMat,
+    0,.53,0
+  );
+
+  const tip = part(
+    sword,
+    new THREE.ConeGeometry(.065,.20,4),
+    swordMat,
+    0,1.05,0
+  );
+
+  tip.rotation.y = Math.PI/4;
+
+  sword.position.set(0,-.43,.13);
+  rightArm.add(sword);
+
+  // Busur
+  const bow = new THREE.Group();
+
+  const bowCurve = new THREE.Mesh(
+    new THREE.TorusGeometry(.34,.04,8,24,Math.PI),
+    new THREE.MeshStandardMaterial({
+      color:0x9b572b
+    })
+  );
+
+  bowCurve.rotation.z = Math.PI/2;
+  bow.add(bowCurve);
+
+  const bowString = new THREE.Mesh(
+    new THREE.CylinderGeometry(.012,.012,.68,6),
+    whiteMat
+  );
+
+  bowString.position.x = .02;
+  bow.add(bowString);
+
+  bow.position.set(0,-.43,.13);
+  bow.rotation.z = Math.PI/2;
+  rightArm.add(bow);
+
+  bow.visible = false;
+
+  // Simpan referensi animasi
+  group.userData.sword = sword;
+  group.userData.bow = bow;
+  group.userData.body = body;
+  group.userData.head = head;
+  group.userData.leftLeg = leftLeg;
+  group.userData.rightLeg = rightLeg;
+  group.userData.leftArm = leftArm;
+  group.userData.rightArm = rightArm;
+
+  group.userData.walkTime = 0;
+  group.userData.attackAnim = 0;
+  group.userData.attackType = "side";
+  group.userData.hitAnim = 0;
+  group.userData.dead = false;
+  group.userData.deathTime = 0;
+
+  group.userData.appearance = {...look};
+
+  group.userData.appearanceParts = {
+    bodyMat,
+    armorMat,
+    helmet,
+    crown,
+    horns,
+    wings
+  };
+
+  return group;
+}
+
+// ------------------------------
+// MENERAPKAN CUSTOM KARAKTER
+// ------------------------------
+
+function applyCharacterAppearance(character, appearance) {
+  if (!character || !appearance) return;
+
+  const parts = character.userData.appearanceParts;
+  if (!parts) return;
+
+  const look = {
+    ...defaultAppearance,
+    ...appearance
+  };
+
+  parts.bodyMat.color.set(look.bodyColor);
+  parts.armorMat.color.set(look.armorColor);
+
+  parts.crown.visible = look.accessory === "crown";
+  parts.horns.visible = look.accessory === "horns";
+  parts.wings.visible = look.accessory === "wings";
+
+  character.userData.appearance = {...look};
+}
+
+// ------------------------------
+// ANIMASI CHIBI
+// ------------------------------
+
+animateKnight = function(c,dt,moving) {
+  if (!c) return;
+
+  const d = c.userData;
+
+  d.walkTime += dt * (moving ? 10 : 2);
+
+  const swing = moving
+    ? Math.sin(d.walkTime)*.65
+    : Math.sin(d.walkTime)*.025;
+
+  d.leftLeg.rotation.x = swing;
+  d.rightLeg.rotation.x = -swing;
+
+  d.leftArm.rotation.x = -swing*.4;
+  d.leftArm.rotation.y = 0;
+  d.leftArm.rotation.z = 0;
+
+  d.body.position.y =
+    1.25 + (moving
+      ? Math.abs(Math.sin(d.walkTime*2))*.045
+      : 0);
+
+  if (d.attackAnim > 0) {
+    d.attackAnim = Math.max(0,d.attackAnim-dt);
+
+    const p = 1-d.attackAnim/.48;
+
+    let angle = 0;
+
+    if (p < .3) {
+      angle = -1.1*(p/.3);
+    } else if (p < .7) {
+      angle = -1.1 + 2*(p-.3)/.4;
+    } else {
+      angle = .9*(1-(p-.7)/.3);
+    }
+
+    d.rightArm.rotation.z = angle;
+
+    if (d.attackType === "down") {
+      d.rightArm.rotation.x = -.35;
+    } else if (d.attackType === "up") {
+      d.rightArm.rotation.x = .35;
+    }
+
+  } else {
+    d.rightArm.rotation.set(0,0,0);
+  }
+
+  if (d.hitAnim > 0) {
+    d.hitAnim = Math.max(0,d.hitAnim-dt);
+    d.body.rotation.z =
+      Math.sin(d.hitAnim/.2*Math.PI)*.08;
+  } else if (!d.dead && d.attackAnim<=0) {
+    d.body.rotation.z = 0;
+  }
+};
+
+// ------------------------------
+// CUSTOMIZER UI
+// ------------------------------
+
+(function createCustomizer() {
+  if ($("customCharacterButton")) return;
+
+  const style = document.createElement("style");
+
+  style.textContent = `
+    #customCharacterButton {
+      margin-top:10px;
+      background:linear-gradient(135deg,#8b5cf6,#4f46e5);
+      color:white;
+      border:2px solid #c4b5fd;
+      border-radius:12px;
+      padding:12px 18px;
+      font-weight:bold;
+      width:100%;
+    }
+
+    #characterCustomizer {
+      position:fixed;
+      inset:0;
+      z-index:100000;
+      display:none;
+      align-items:center;
+      justify-content:center;
+      background:#000b;
+      padding:15px;
+    }
+
+    #characterCustomizer .customBox {
+      width:min(420px,100%);
+      max-height:90vh;
+      overflow:auto;
+      background:#142338;
+      border:2px solid #6687ad;
+      border-radius:18px;
+      padding:18px;
+      color:white;
+      box-shadow:0 10px 35px #0009;
+    }
+
+    #characterCustomizer h2 {
+      text-align:center;
+      margin:5px 0 18px;
+    }
+
+    #characterCustomizer label {
+      display:block;
+      margin:13px 0 7px;
+      font-weight:bold;
+    }
+
+    #characterCustomizer input,
+    #characterCustomizer select {
+      width:100%;
+      min-height:42px;
+      border-radius:9px;
+      border:1px solid #789;
+      padding:6px;
+    }
+
+    #characterCustomizer button {
+      border:0;
+      border-radius:10px;
+      padding:12px;
+      font-weight:bold;
+      margin-top:12px;
+    }
+
+    #saveCharacterAppearance {
+      width:100%;
+      background:#16a34a;
+      color:white;
+    }
+
+    #closeCharacterCustomizer {
+      width:100%;
+      background:#475569;
+      color:white;
+    }
+
+    #characterPreview {
+      text-align:center;
+      font-size:55px;
+      padding:12px;
+      background:#0b1727;
+      border-radius:12px;
+    }
+  `;
+
+  document.head.appendChild(style);
+
+  const customButton = document.createElement("button");
+  customButton.id = "customCharacterButton";
+  customButton.textContent = "🎨 CUSTOM KARAKTER";
+
+  const shopButton = $("shopButton");
+
+  if (shopButton && shopButton.parentElement) {
+    shopButton.insertAdjacentElement("afterend",customButton);
+  } else {
+    $("menuScreen")?.appendChild(customButton);
+  }
+
+  const panel = document.createElement("div");
+  panel.id = "characterCustomizer";
+
+  panel.innerHTML = `
+    <div class="customBox">
+      <h2>🎨 CUSTOM KARAKTER</h2>
+
+      <div id="characterPreview">🛡️</div>
+
+      <label>Warna badan</label>
+      <input id="customBodyColor" type="color" value="#2879db">
+
+      <label>Warna armor</label>
+      <input id="customArmorColor" type="color" value="#17283f">
+
+      <label>Aksesori kepala</label>
+      <select id="customAccessory">
+        <option value="none">Tanpa aksesori</option>
+        <option value="crown">👑 Mahkota</option>
+        <option value="horns">😈 Tanduk</option>
+        <option value="wings">🪽 Sayap</option>
+      </select>
+
+      <button id="saveCharacterAppearance">
+        SIMPAN & PAKAI
+      </button>
+
+      <button id="closeCharacterCustomizer">
+        KEMBALI
+      </button>
+    </div>
+  `;
+
+  document.body.appendChild(panel);
+
+  const bodyInput = $("customBodyColor");
+  const armorInput = $("customArmorColor");
+  const accessoryInput = $("customAccessory");
+
+  function refreshPreview() {
+    const preview = $("characterPreview");
+
+    preview.style.border =
+      "3px solid " + bodyInput.value;
+
+    preview.style.color = armorInput.value;
+
+    const icons = {
+      none:"🛡️",
+      crown:"👑",
+      horns:"😈",
+      wings:"🪽"
+    };
+
+    preview.textContent = icons[accessoryInput.value] || "🛡️";
+  }
+
+  customButton.onclick = () => {
+    loadCharacterAppearance();
+
+    bodyInput.value = characterAppearance.bodyColor;
+    armorInput.value = characterAppearance.armorColor;
+    accessoryInput.value = characterAppearance.accessory;
+
+    refreshPreview();
+    panel.style.display = "flex";
+  };
+
+  bodyInput.oninput = refreshPreview;
+  armorInput.oninput = refreshPreview;
+  accessoryInput.onchange = refreshPreview;
+
+  $("closeCharacterCustomizer").onclick = () => {
+    panel.style.display = "none";
+  };
+
+  $("saveCharacterAppearance").onclick = () => {
+    characterAppearance = {
+      bodyColor:bodyInput.value,
+      armorColor:armorInput.value,
+      accessory:accessoryInput.value
+    };
+
+    saveCharacterAppearance();
+
+    if (player) {
+      applyCharacterAppearance(
+        player,
+        characterAppearance
+      );
+    }
+
+    panel.style.display = "none";
+
+    alert("Custom karakter berhasil disimpan!");
+  };
+})();
+
+// ------------------------------
+// GRAFIS HD
+// ------------------------------
+
+const oldSetupThree = setupThree;
+
+setupThree = function() {
+  oldSetupThree();
+
+  if (!renderer) return;
+
+  renderer.setPixelRatio(
+    Math.min(window.devicePixelRatio || 1,1.8)
+  );
+
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  if (scene) {
+    scene.fog = new THREE.Fog(0x91b5d0,55,120);
+  }
+};
+
+// ------------------------------
+// LOAD CUSTOM SAAT LOGIN
+// ------------------------------
+
+const oldLoadInventory = loadInventory;
+
+loadInventory = function() {
+  oldLoadInventory();
+  loadCharacterAppearance();
+};
+
+// ------------------------------
+// PAKAI MODEL CHIBI SAAT MULAI
+// ------------------------------
+
+const oldStartGame = startGame;
+
+startGame = function(mode="solo") {
+  oldStartGame(mode);
+
+  if (player) {
+    applyCharacterAppearance(
+      player,
+      characterAppearance
+    );
+  }
+
+  if (enemy) {
+    applyCharacterAppearance(enemy,{
+      bodyColor:"#a52d36",
+      armorColor:"#35151d",
+      accessory:"horns"
+    });
+  }
+
+  if (player && player.userData.sword) {
+    const usingBow = [
+      "bow","fireBow","iceBow"
+    ].includes(equippedWeapon);
+
+    player.userData.sword.visible = !usingBow;
+    player.userData.bow.visible = usingBow;
+  }
+};
+
+// ------------------------------
+// KIRIM TAMPILAN CUSTOM KE SERVER
+// ------------------------------
+
+const oldSendMyPosition = sendMyPosition;
+
+sendMyPosition = function() {
+  if (!MP.active || !MP.channel || !player || !running) return;
+
+  MP.channel.send({
+    type:"broadcast",
+    event:"position",
+    payload:{
+      id:MP.playerId,
+      username:profile.username,
+      slot:MP.slot,
+      x:player.position.x,
+      y:player.position.y,
+      z:player.position.z,
+      rotation:player.rotation.y,
+      hp:playerHP,
+      appearance:getCharacterAppearance()
+    }
+  });
+};
+
+// ------------------------------
+// TAMPILKAN CUSTOM PEMAIN LAIN
+// ------------------------------
+
+const oldReceivePlayerPosition = receivePlayerPosition;
+
+receivePlayerPosition = function(p) {
+  oldReceivePlayerPosition(p);
+
+  if (!p || !p.id) return;
+
+  const remote = remotePlayers[p.id];
+
+  if (remote && remote.mesh && p.appearance) {
+    applyCharacterAppearance(
+      remote.mesh,
+      p.appearance
+    );
+  }
+};
+
+// ------------------------------
+// PERBAIKAN LABEL DI ATAS KEPALA
+// ------------------------------
+
+makeNameTag = function(text,color) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 128;
+
+  const ctx = canvas.getContext("2d");
+
+  ctx.font = "bold 48px Arial";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  ctx.shadowColor = "#000000";
+  ctx.shadowBlur = 8;
+
+  ctx.fillStyle = color;
+  ctx.fillText(String(text).slice(0,18),256,64);
+
+  const texture = new THREE.CanvasTexture(canvas);
+
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map:texture,
+      transparent:true,
+      depthTest:false
+    })
+  );
+
+  sprite.scale.set(2.5,.62,1);
+  sprite.position.y = 3.35;
+
+  return sprite;
+};
+
+makeHeadHealthBar = function() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 32;
+
+  const ctx = canvas.getContext("2d");
+
+  ctx.fillStyle = "#222222";
+  ctx.fillRect(0,0,256,32);
+
+  ctx.fillStyle = "#ff2020";
+  ctx.fillRect(3,3,250,26);
+
+  const texture = new THREE.CanvasTexture(canvas);
+
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map:texture,
+      transparent:true,
+      depthTest:false
+    })
+  );
+
+  sprite.scale.set(1.8,.23,1);
+  sprite.position.y = 2.98;
+
+  sprite.userData.canvas = canvas;
+  sprite.userData.context = ctx;
+  sprite.userData.texture = texture;
+
+  return sprite;
+};
+
+console.log(
+  "Sword Battle: Chibi HD + Custom Character aktif!"
+);
