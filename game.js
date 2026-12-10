@@ -1,4 +1,4 @@
- // ========================================
+   // ========================================
 // SWORD BATTLE 3D - MULTIPLAYER 10 PLAYER
 // Memerlukan config.js sebelum game.js
 // ========================================
@@ -117,6 +117,9 @@ function updateProfileUI() {
 }
 
 $("authButton").onclick = async () => {
+  alert("TOMBOL LOGIN TERDETEKSI");
+
+  const username = $("username").value.trim();
   const username = $("username").value.trim();
   const gender = $("gender").value;
 
