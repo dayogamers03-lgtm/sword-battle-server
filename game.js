@@ -30,7 +30,7 @@ let cameraPitch = 0.28;
 let velocityY = 0;
 let isJumping = false;
 let attackTime = 0;
-
+let isPaused = false;
 let lastTime = 0;
 let clock = new THREE.Clock();
 
@@ -78,10 +78,21 @@ document.getElementById("playButton").onclick = async () => {
 
   menuScreen.hidden = true;
   gameScreen.hidden = false;
+if (!renderer) {
 
-  if (!renderer) {
-    initGame();
-  }
+  initGame();
+
+} else {
+
+  isPaused = false;
+
+  document.getElementById("pauseButton").textContent = "PAUSE";
+
+  clock.start();
+
+  animate();
+
+}
 
   resizeGame();
 
@@ -122,7 +133,40 @@ document.getElementById("customButton").onclick = () => {
 document.getElementById("statsButton").onclick = () => {
   alert("Statistik pemain akan dibuat pada tahap berikutnya.");
 };
+// ========================================
+// TOMBOL PAUSE DAN HOME
+// ========================================
 
+document.getElementById("pauseButton").onclick = () => {
+
+  isPaused = !isPaused;
+
+  document.getElementById("pauseButton").textContent =
+    isPaused ? "PLAY" : "PAUSE";
+
+};
+
+document.getElementById("homeButton").onclick = async () => {
+
+  isPaused = true;
+
+  if (multiplayer) {
+    try {
+      await multiplayer.disconnect();
+    } catch (error) {
+      console.error("Gagal keluar server:", error);
+    }
+  }
+
+  if (animationId) {
+    cancelAnimationFrame(animationId);
+    animationId = null;
+  }
+
+  gameScreen.hidden = true;
+  menuScreen.hidden = false;
+
+};
 // ========================================
 // MEMBUAT GAME
 // ========================================
@@ -960,7 +1004,9 @@ function animate() {
 
   const delta = Math.min(clock.getDelta(), 0.05);
 
-    updateGame(delta);
+    if (!isPaused) {
+
+  updateGame(delta);
 
   if (multiplayer) {
 
@@ -970,6 +1016,7 @@ function animate() {
 
   }
 
+}
   renderer.render(scene, camera);
 
 }
