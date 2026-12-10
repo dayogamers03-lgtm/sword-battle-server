@@ -206,7 +206,6 @@ $("authButton").onclick = async () => {
     $("authButton").disabled = false;
   }
 };
-
 // ========================================
 // PULIHKAN SESI
 // ========================================
@@ -636,15 +635,11 @@ function animateKnight(c,dt,moving) {
   d.leftArm.rotation.y = 0;
   d.leftArm.rotation.z = 0;
 
-  // Badan hanya naik turun sedikit saat berjalan.
-  // Tidak diputar ketika menyerang agar karakter tidak rebah.
+  // Badan naik turun sedikit saat berjalan
   d.body.position.y = 1.48 +
     (moving ? Math.abs(Math.sin(d.walkTime*2))*.045 : 0);
 
-  // ======================================
   // ANIMASI AYUNAN PEDANG
-  // ======================================
-
   if (d.attackAnim > 0) {
     d.attackAnim = Math.max(0,d.attackAnim-dt);
 
@@ -653,16 +648,11 @@ function animateKnight(c,dt,moving) {
 
     const arm = d.rightArm;
 
-    // Fase 1: tangan menarik pedang ke belakang
-    // Fase 2: tangan mengayun pedang ke depan
-    // Fase 3: tangan kembali ke posisi normal
-
     let angleZ = 0;
     let angleX = 0;
     let angleY = 0;
 
     if (p < .28) {
-      // Tarik pedang ke belakang
       const t = p/.28;
       const smooth = t*t*(3-2*t);
 
@@ -671,7 +661,6 @@ function animateKnight(c,dt,moving) {
       angleY = -.12*smooth;
 
     } else if (p < .68) {
-      // Tebasan pedang dari belakang ke depan
       const t = (p-.28)/.40;
       const smooth = t*t*(3-2*t);
 
@@ -680,7 +669,6 @@ function animateKnight(c,dt,moving) {
       angleY = -.12 + .20*smooth;
 
     } else {
-      // Kembalikan tangan ke posisi awal
       const t = (p-.68)/.32;
       const smooth = t*t*(3-2*t);
 
@@ -689,7 +677,6 @@ function animateKnight(c,dt,moving) {
       angleY = .08*(1-smooth);
     }
 
-    // Variasi jenis tebasan tanpa memutar badan
     if (d.attackType==="down") {
       angleX -= .35;
     } else if (d.attackType==="up") {
@@ -700,12 +687,9 @@ function animateKnight(c,dt,moving) {
     arm.rotation.y = angleY;
     arm.rotation.z = angleZ;
 
-    // PENTING:
-    // Badan tidak diputar saat serangan.
     d.body.rotation.set(0,0,0);
 
   } else {
-    // Posisi tangan normal setelah serangan selesai
     d.rightArm.rotation.x = 0;
     d.rightArm.rotation.y = 0;
     d.rightArm.rotation.z = 0;
@@ -713,8 +697,7 @@ function animateKnight(c,dt,moving) {
     d.body.rotation.set(0,0,0);
   }
 
-  // Animasi terkena serangan hanya sedikit bergoyang.
-  // Tidak mengubah kemiringan badan secara berlebihan.
+  // Animasi terkena serangan
   if (d.hitAnim > 0) {
     d.hitAnim = Math.max(0,d.hitAnim-dt);
     d.body.rotation.z = Math.sin(d.hitAnim/.2*Math.PI)*.08;
@@ -1062,6 +1045,10 @@ function mpMessage(msg) {
   if ($("roomMessage")) $("roomMessage").textContent = msg;
 }
 
+// ========================================
+// MASUK MULTIPLAYER
+// ========================================
+
 async function joinMultiplayer() {
   if (!user || !profile) {
     alert("Silakan login terlebih dahulu!");
@@ -1406,172 +1393,6 @@ function receivePlayerAttack(p) {
 
   if (playerHP<=0) {
     loseGame();
-  }
-}
-
-// ========================================
-// SERANG PEDANG
-// ========================================
-
-function playerAttack() {
-  if (!running || gameEnded || attackCooldown>0) return;
-
-  if (["bow","fireBow","iceBow"].includes(equippedWeapon)) {
-    shootArrow();
-    return;
-  }
-
-  attackCooldown = .55;
-
-  const attackTypes = ["side","down","up"];
-  const attackType = attackTypes[attackSequence % attackTypes.length];
-  attackSequence++;
-
-  triggerKnightAttack(player,attackType);
-
-  if (gameMode==="multi") {
-    sendMultiplayerAttack(attackType);
-    $("message").textContent = "MENYERANG!";
-    return;
-  }
-
-  if (!enemy) return;
-
-  const dx = enemy.position.x-player.position.x;
-  const dz = enemy.position.z-player.position.z;
-  const dist = Math.hypot(dx,dz);
-
-  if (dist<3.5) {
-    const dir = Math.atan2(dx,dz);
-    const diff = Math.atan2(
-      Math.sin(dir-player.rotation.y),
-      Math.cos(dir-player.rotation.y)
-    );
-
-    if (Math.abs(diff)<1.35) {
-      enemyHP -= 25;
-      enemy.userData.hitAnim = .2;
-      updateHealth();
-
-      if (enemyHP<=0) {
-        enemyHP=0;
-        enemy.userData.dead=true;
-        winGame();
-      }
-    }
-  }
-}
-
-// ========================================
-// PANAH
-// ========================================
-
-function shootArrow() {
-  if (!running || gameEnded || attackCooldown>0) return;
-
-  attackCooldown = .75;
-  triggerKnightAttack(player,"side");
-
-  if (gameMode==="multi") {
-    sendMultiplayerAttack("side");
-    $("message").textContent = "🏹 MENEMBAK!";
-    return;
-  }
-
-  const direction = new THREE.Vector3(
-    Math.sin(player.rotation.y),
-    0,
-    Math.cos(player.rotation.y)
-  ).normalize();
-
-  const arrow = new THREE.Group();
-
-  let arrowColor = 0xd9d9d9;
-  if (equippedWeapon==="fireBow") arrowColor=0xff4515;
-  if (equippedWeapon==="iceBow") arrowColor=0x55ddff;
-
-  const material = new THREE.MeshStandardMaterial({
-    color:arrowColor,
-    emissive:arrowColor,
-    emissiveIntensity:.25
-  });
-
-  const shaft = new THREE.Mesh(
-    new THREE.CylinderGeometry(.025,.025,.9,8),
-    material
-  );
-
-  arrow.add(shaft);
-
-  const head = new THREE.Mesh(
-    new THREE.ConeGeometry(.09,.25,8),
-    material
-  );
-
-  head.position.y=.55;
-  arrow.add(head);
-
-  arrow.position.set(
-    player.position.x+direction.x*.8,
-    player.position.y+1.5,
-    player.position.z+direction.z*.8
-  );
-
-  arrow.quaternion.setFromUnitVectors(
-    new THREE.Vector3(0,1,0),
-    direction.clone().normalize()
-  );
-
-  scene.add(arrow);
-
-  projectiles.push({
-    mesh:arrow,
-    velocity:direction.multiplyScalar(24),
-    life:2.5,
-    damage:equippedWeapon==="fireBow" ? 30 :
-      equippedWeapon==="iceBow" ? 25 : 22
-  });
-}
-
-function updateProjectiles(dt) {
-  if (!enemy) return;
-
-  for (let i=projectiles.length-1;i>=0;i--) {
-    const p = projectiles[i];
-
-    p.mesh.position.x += p.velocity.x*dt;
-    p.mesh.position.y += p.velocity.y*dt;
-    p.mesh.position.z += p.velocity.z*dt;
-    p.life -= dt;
-
-    const dx = p.mesh.position.x-enemy.position.x;
-    const dz = p.mesh.position.z-enemy.position.z;
-
-    if (Math.hypot(dx,dz)<1.15 && p.mesh.position.y<3.2) {
-      enemyHP -= p.damage;
-      enemy.userData.hitAnim = .2;
-      updateHealth();
-
-      scene.remove(p.mesh);
-      projectiles.splice(i,1);
-
-      if (enemyHP<=0) {
-        enemyHP=0;
-        enemy.userData.dead=true;
-        winGame();
-      }
-
-      continue;
-    }
-
-    if (
-      p.life<=0 ||
-      Math.abs(p.mesh.position.x)>arenaLimit ||
-      Math.abs(p.mesh.position.z)>arenaLimit
-    ) {
-      scene.remove(p.mesh);
-      projectiles.splice(i,1);
-    }
   }
 }
 
@@ -2179,18 +2000,13 @@ window.addEventListener("beforeunload",() => {
 })();
 
 // ======================================================
-// SWORD BATTLE 3D - CHIBI HD + CUSTOM CHARACTER
-// TAMBAHKAN DI PALING BAWAH GAME.JS
+// CUSTOM KARAKTER
 // ======================================================
 
-// ------------------------------
-// PENGATURAN CUSTOM KARAKTER
-// ------------------------------
-
 const defaultAppearance = {
-  bodyColor: "#2879db",
-  armorColor: "#17283f",
-  accessory: "crown"
+  bodyColor:"#2879db",
+  armorColor:"#17283f",
+  accessory:"crown"
 };
 
 let characterAppearance = {...defaultAppearance};
@@ -2204,10 +2020,10 @@ function loadCharacterAppearance() {
     );
 
     characterAppearance = saved
-      ? {...defaultAppearance, ...JSON.parse(saved)}
+      ? {...defaultAppearance,...JSON.parse(saved)}
       : {...defaultAppearance};
 
-  } catch (e) {
+  } catch(e) {
     characterAppearance = {...defaultAppearance};
   }
 }
@@ -2225,11 +2041,11 @@ function getCharacterAppearance() {
   return {...characterAppearance};
 }
 
-// ------------------------------
-// MODEL CHIBI BARU
-// ------------------------------
+// ========================================
+// MODEL CHIBI CUSTOM
+// ========================================
 
-function makeKnight(color, appearance = null) {
+function makeKnight(color,appearance=null) {
   const group = new THREE.Group();
 
   const look = {
@@ -2238,58 +2054,56 @@ function makeKnight(color, appearance = null) {
   };
 
   if (!appearance) {
-    look.bodyColor = "#" + Number(color).toString(16).padStart(6,"0");
+    look.bodyColor =
+      "#" + Number(color).toString(16).padStart(6,"0");
   }
 
   const bodyMat = new THREE.MeshStandardMaterial({
-    color: look.bodyColor,
-    roughness: .42,
-    metalness: .12
+    color:look.bodyColor,
+    roughness:.42,
+    metalness:.12
   });
 
   const armorMat = new THREE.MeshStandardMaterial({
-    color: look.armorColor,
-    roughness: .38,
-    metalness: .35
+    color:look.armorColor,
+    roughness:.38,
+    metalness:.35
   });
 
   const skinMat = new THREE.MeshStandardMaterial({
-    color: 0xffd0a5,
-    roughness: .75
+    color:0xffd0a5,
+    roughness:.75
   });
 
   const whiteMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: .25
+    color:0xffffff,
+    roughness:.25
   });
 
   const blackMat = new THREE.MeshStandardMaterial({
-    color: 0x171717,
-    roughness: .2
+    color:0x171717,
+    roughness:.2
   });
 
   const swordMat = new THREE.MeshStandardMaterial({
-    color: 0xe5f3ff,
-    metalness: .95,
-    roughness: .12
+    color:0xe5f3ff,
+    metalness:.95,
+    roughness:.12
   });
 
   const handleMat = new THREE.MeshStandardMaterial({
-    color: 0x80502b,
-    roughness: .8
+    color:0x80502b,
+    roughness:.8
   });
 
   const goldMat = new THREE.MeshStandardMaterial({
-    color: 0xffca35,
-    metalness: .75,
-    roughness: .22
+    color:0xffca35,
+    metalness:.75,
+    roughness:.22
   });
 
-  function part(parent, geometry, material, x, y, z) {
-    const mesh = new THREE.Mesh(
-      geometry,
-      material
-    );
+  function part(parent,geometry,material,x,y,z) {
+    const mesh = new THREE.Mesh(geometry,material);
 
     mesh.position.set(x,y,z);
     mesh.castShadow = true;
@@ -2331,288 +2145,290 @@ function makeKnight(color, appearance = null) {
     0,-.30,0
   );
 
-  // Kepala besar
-  const head = part(
+// Kepala besar
+const head = part(
+  body,
+  new THREE.SphereGeometry(.57,40,32),
+  skinMat,
+  0,.83,.03
+);
+
+// Pipi
+for (const side of [-1,1]) {
+  const cheek = part(
     body,
-    new THREE.SphereGeometry(.57,40,32),
-    skinMat,
-    0,.83,.03
-  );
-
-  // Pipi
-  for (const side of [-1,1]) {
-    const cheek = part(
-      body,
-      new THREE.SphereGeometry(.105,16,16),
-      new THREE.MeshStandardMaterial({
-        color:0xffa5a5,
-        roughness:.8
-      }),
-      side*.34,.68,.48
-    );
-
-    cheek.scale.set(1,.65,.25);
-  }
-
-  // Mata
-  for (const side of [-1,1]) {
-    part(
-      body,
-      new THREE.SphereGeometry(.095,20,20),
-      whiteMat,
-      side*.19,.91,.515
-    );
-
-    part(
-      body,
-      new THREE.SphereGeometry(.052,16,16),
-      blackMat,
-      side*.19,.91,.60
-    );
-
-    part(
-      body,
-      new THREE.SphereGeometry(.018,10,10),
-      whiteMat,
-      side*.17,.94,.645
-    );
-  }
-
-  // Mulut
-  const mouth = part(
-    body,
-    new THREE.SphereGeometry(.055,12,12),
-    new THREE.MeshStandardMaterial({color:0x8c3d3d}),
-    0,.70,.54
-  );
-
-  mouth.scale.set(1,.35,.25);
-
-  // Helm
-  const helmet = new THREE.Group();
-  body.add(helmet);
-
-  part(
-    helmet,
-    new THREE.SphereGeometry(.59,32,20,0,Math.PI*2,0,Math.PI*.53),
-    armorMat,
-    0,1.04,.02
-  );
-
-  part(
-    helmet,
-    new THREE.BoxGeometry(1.05,.12,.16),
-    goldMat,
-    0,1.03,.52
-  );
-
-  // Aksesori helm
-  const crown = new THREE.Group();
-  body.add(crown);
-
-  part(
-    crown,
-    new THREE.CylinderGeometry(.06,.12,.35,8),
-    goldMat,
-    0,1.48,.02
-  );
-
-  part(
-    crown,
-    new THREE.SphereGeometry(.13,16,16),
+    new THREE.SphereGeometry(.105,16,16),
     new THREE.MeshStandardMaterial({
-      color:0xff3333,
-      metalness:.3
+      color:0xffa5a5,
+      roughness:.8
     }),
-    0,1.68,.02
+    side*.34,.68,.48
   );
 
-  const horns = new THREE.Group();
-  body.add(horns);
-
-  for (const side of [-1,1]) {
-    const horn = part(
-      horns,
-      new THREE.ConeGeometry(.13,.48,8),
-      new THREE.MeshStandardMaterial({
-        color:0xe9e9e9,
-        metalness:.35
-      }),
-      side*.43,1.40,.02
-    );
-
-    horn.rotation.z = side*.35;
-  }
-
-  const wings = new THREE.Group();
-  body.add(wings);
-
-  for (const side of [-1,1]) {
-    const wing = part(
-      wings,
-      new THREE.SphereGeometry(.25,16,16),
-      goldMat,
-      side*.62,.97,-.15
-    );
-
-    wing.scale.set(.45,1.4,.35);
-    wing.rotation.z = side*.5;
-  }
-
-  // Tampilkan aksesori sesuai pilihan
-  crown.visible = look.accessory === "crown";
-  horns.visible = look.accessory === "horns";
-  wings.visible = look.accessory === "wings";
-
-  // Kaki pendek
-  const leftLeg = new THREE.Group();
-  leftLeg.position.set(-.20,-.34,0);
-  body.add(leftLeg);
-
-  const rightLeg = new THREE.Group();
-  rightLeg.position.set(.20,-.34,0);
-  body.add(rightLeg);
-
-  for (const leg of [leftLeg,rightLeg]) {
-    part(
-      leg,
-      new THREE.CapsuleGeometry(.16,.34,6,12),
-      armorMat,
-      0,-.19,0
-    );
-
-    part(
-      leg,
-      new THREE.SphereGeometry(.19,16,12),
-      blackMat,
-      0,-.43,.08
-    );
-  }
-
-  // Tangan pendek
-  const leftArm = new THREE.Group();
-  leftArm.position.set(-.43,.12,0);
-  body.add(leftArm);
-
-  const rightArm = new THREE.Group();
-  rightArm.position.set(.43,.12,0);
-  body.add(rightArm);
-
-  for (const arm of [leftArm,rightArm]) {
-    part(
-      arm,
-      new THREE.CapsuleGeometry(.14,.35,6,12),
-      armorMat,
-      0,-.18,0
-    );
-
-    part(
-      arm,
-      new THREE.SphereGeometry(.15,16,16),
-      skinMat,
-      0,-.40,.03
-    );
-  }
-
-  // Pedang
-  const sword = new THREE.Group();
-
-  part(
-    sword,
-    new THREE.CylinderGeometry(.045,.055,.28,10),
-    handleMat,
-    0,-.10,0
-  );
-
-  part(
-    sword,
-    new THREE.BoxGeometry(.36,.07,.10),
-    goldMat,
-    0,.08,0
-  );
-
-  part(
-    sword,
-    new THREE.BoxGeometry(.085,.85,.045),
-    swordMat,
-    0,.53,0
-  );
-
-  const tip = part(
-    sword,
-    new THREE.ConeGeometry(.065,.20,4),
-    swordMat,
-    0,1.05,0
-  );
-
-  tip.rotation.y = Math.PI/4;
-
-  sword.position.set(0,-.43,.13);
-  rightArm.add(sword);
-
-  // Busur
-  const bow = new THREE.Group();
-
-  const bowCurve = new THREE.Mesh(
-    new THREE.TorusGeometry(.34,.04,8,24,Math.PI),
-    new THREE.MeshStandardMaterial({
-      color:0x9b572b
-    })
-  );
-
-  bowCurve.rotation.z = Math.PI/2;
-  bow.add(bowCurve);
-
-  const bowString = new THREE.Mesh(
-    new THREE.CylinderGeometry(.012,.012,.68,6),
-    whiteMat
-  );
-
-  bowString.position.x = .02;
-  bow.add(bowString);
-
-  bow.position.set(0,-.43,.13);
-  bow.rotation.z = Math.PI/2;
-  rightArm.add(bow);
-
-  bow.visible = false;
-
-  // Simpan referensi animasi
-  group.userData.sword = sword;
-  group.userData.bow = bow;
-  group.userData.body = body;
-  group.userData.head = head;
-  group.userData.leftLeg = leftLeg;
-  group.userData.rightLeg = rightLeg;
-  group.userData.leftArm = leftArm;
-  group.userData.rightArm = rightArm;
-
-  group.userData.walkTime = 0;
-  group.userData.attackAnim = 0;
-  group.userData.attackType = "side";
-  group.userData.hitAnim = 0;
-  group.userData.dead = false;
-  group.userData.deathTime = 0;
-
-  group.userData.appearance = {...look};
-
-  group.userData.appearanceParts = {
-    bodyMat,
-    armorMat,
-    helmet,
-    crown,
-    horns,
-    wings
-  };
-
-  return group;
+  cheek.scale.set(1,.65,.25);
 }
 
-// ------------------------------
-// MENERAPKAN CUSTOM KARAKTER
-// ------------------------------
+// Mata
+for (const side of [-1,1]) {
+  part(
+    body,
+    new THREE.SphereGeometry(.095,20,20),
+    whiteMat,
+    side*.19,.91,.515
+  );
 
-function applyCharacterAppearance(character, appearance) {
+  part(
+    body,
+    new THREE.SphereGeometry(.052,16,16),
+    blackMat,
+    side*.19,.91,.60
+  );
+
+  part(
+    body,
+    new THREE.SphereGeometry(.018,10,10),
+    whiteMat,
+    side*.17,.94,.645
+  );
+}
+
+// Mulut
+const mouth = part(
+  body,
+  new THREE.SphereGeometry(.055,12,12),
+  new THREE.MeshStandardMaterial({color:0x8c3d3d}),
+  0,.70,.54
+);
+
+mouth.scale.set(1,.35,.25);
+
+// Helm
+const helmet = new THREE.Group();
+body.add(helmet);
+
+part(
+  helmet,
+  new THREE.SphereGeometry(.59,32,20,0,Math.PI*2,0,Math.PI*.53),
+  armorMat,
+  0,1.04,.02
+);
+
+part(
+  helmet,
+  new THREE.BoxGeometry(1.05,.12,.16),
+  goldMat,
+  0,1.03,.52
+);
+
+// Mahkota
+const crown = new THREE.Group();
+body.add(crown);
+
+part(
+  crown,
+  new THREE.CylinderGeometry(.06,.12,.35,8),
+  goldMat,
+  0,1.48,.02
+);
+
+part(
+  crown,
+  new THREE.SphereGeometry(.13,16,16),
+  new THREE.MeshStandardMaterial({
+    color:0xff3333,
+    metalness:.3
+  }),
+  0,1.68,.02
+);
+
+// Tanduk
+const horns = new THREE.Group();
+body.add(horns);
+
+for (const side of [-1,1]) {
+  const horn = part(
+    horns,
+    new THREE.ConeGeometry(.13,.48,8),
+    new THREE.MeshStandardMaterial({
+      color:0xe9e9e9,
+      metalness:.35
+    }),
+    side*.43,1.40,.02
+  );
+
+  horn.rotation.z = side*.35;
+}
+
+// Sayap
+const wings = new THREE.Group();
+body.add(wings);
+
+for (const side of [-1,1]) {
+  const wing = part(
+    wings,
+    new THREE.SphereGeometry(.25,16,16),
+    goldMat,
+    side*.62,.97,-.15
+  );
+
+  wing.scale.set(.45,1.4,.35);
+  wing.rotation.z = side*.5;
+}
+
+// Tampilkan aksesori sesuai pilihan
+crown.visible = look.accessory==="crown";
+horns.visible = look.accessory==="horns";
+wings.visible = look.accessory==="wings";
+
+// Kaki pendek
+const leftLeg = new THREE.Group();
+leftLeg.position.set(-.20,-.34,0);
+body.add(leftLeg);
+
+const rightLeg = new THREE.Group();
+rightLeg.position.set(.20,-.34,0);
+body.add(rightLeg);
+
+for (const leg of [leftLeg,rightLeg]) {
+  part(
+    leg,
+    new THREE.CapsuleGeometry(.16,.34,6,12),
+    armorMat,
+    0,-.19,0
+  );
+
+  part(
+    leg,
+    new THREE.SphereGeometry(.19,16,12),
+    blackMat,
+    0,-.43,.08
+  );
+}
+
+// Tangan pendek
+const leftArm = new THREE.Group();
+leftArm.position.set(-.43,.12,0);
+body.add(leftArm);
+
+const rightArm = new THREE.Group();
+rightArm.position.set(.43,.12,0);
+body.add(rightArm);
+
+for (const arm of [leftArm,rightArm]) {
+  part(
+    arm,
+    new THREE.CapsuleGeometry(.14,.35,6,12),
+    armorMat,
+    0,-.18,0
+  );
+
+  part(
+    arm,
+    new THREE.SphereGeometry(.15,16,16),
+    skinMat,
+    0,-.40,.03
+  );
+}
+
+// Pedang
+const sword = new THREE.Group();
+
+part(
+  sword,
+  new THREE.CylinderGeometry(.045,.055,.28,10),
+  handleMat,
+  0,-.10,0
+);
+
+part(
+  sword,
+  new THREE.BoxGeometry(.36,.07,.10),
+  goldMat,
+  0,.08,0
+);
+
+part(
+  sword,
+  new THREE.BoxGeometry(.085,.85,.045),
+  swordMat,
+  0,.53,0
+);
+
+const tip = part(
+  sword,
+  new THREE.ConeGeometry(.065,.20,4),
+  swordMat,
+  0,1.05,0
+);
+
+tip.rotation.y = Math.PI/4;
+
+sword.position.set(0,-.43,.13);
+rightArm.add(sword);
+
+// Busur
+const bow = new THREE.Group();
+
+const bowCurve = new THREE.Mesh(
+  new THREE.TorusGeometry(.34,.04,8,24,Math.PI),
+  new THREE.MeshStandardMaterial({
+    color:0x9b572b
+  })
+);
+
+bowCurve.rotation.z = Math.PI/2;
+bow.add(bowCurve);
+
+const bowString = new THREE.Mesh(
+  new THREE.CylinderGeometry(.012,.012,.68,6),
+  whiteMat
+);
+
+bowString.position.x = .02;
+bow.add(bowString);
+
+bow.position.set(0,-.43,.13);
+bow.rotation.z = Math.PI/2;
+rightArm.add(bow);
+
+bow.visible = false;
+
+// Simpan referensi animasi
+group.userData.sword = sword;
+group.userData.bow = bow;
+group.userData.body = body;
+group.userData.head = head;
+group.userData.leftLeg = leftLeg;
+group.userData.rightLeg = rightLeg;
+group.userData.leftArm = leftArm;
+group.userData.rightArm = rightArm;
+
+group.userData.walkTime = 0;
+group.userData.attackAnim = 0;
+group.userData.attackType = "side";
+group.userData.hitAnim = 0;
+group.userData.dead = false;
+group.userData.deathTime = 0;
+
+group.userData.appearance = {...look};
+
+group.userData.appearanceParts = {
+  bodyMat,
+  armorMat,
+  helmet,
+  crown,
+  horns,
+  wings
+};
+
+return group;
+}
+
+// ========================================
+// MENERAPKAN CUSTOM KARAKTER
+// ========================================
+
+function applyCharacterAppearance(character,appearance) {
   if (!character || !appearance) return;
 
   const parts = character.userData.appearanceParts;
@@ -2626,23 +2442,23 @@ function applyCharacterAppearance(character, appearance) {
   parts.bodyMat.color.set(look.bodyColor);
   parts.armorMat.color.set(look.armorColor);
 
-  parts.crown.visible = look.accessory === "crown";
-  parts.horns.visible = look.accessory === "horns";
-  parts.wings.visible = look.accessory === "wings";
+  parts.crown.visible = look.accessory==="crown";
+  parts.horns.visible = look.accessory==="horns";
+  parts.wings.visible = look.accessory==="wings";
 
   character.userData.appearance = {...look};
 }
 
-// ------------------------------
-// ANIMASI CHIBI
-// ------------------------------
+// ========================================
+// ANIMASI KARAKTER CHIBI
+// ========================================
 
 animateKnight = function(c,dt,moving) {
   if (!c) return;
 
   const d = c.userData;
 
-  d.walkTime += dt * (moving ? 10 : 2);
+  d.walkTime += dt*(moving ? 10 : 2);
 
   const swing = moving
     ? Math.sin(d.walkTime)*.65
@@ -2656,30 +2472,29 @@ animateKnight = function(c,dt,moving) {
   d.leftArm.rotation.z = 0;
 
   d.body.position.y =
-    1.25 + (moving
+    1.25+(moving
       ? Math.abs(Math.sin(d.walkTime*2))*.045
       : 0);
 
-  if (d.attackAnim > 0) {
+  if (d.attackAnim>0) {
     d.attackAnim = Math.max(0,d.attackAnim-dt);
 
     const p = 1-d.attackAnim/.48;
-
     let angle = 0;
 
-    if (p < .3) {
+    if (p<.3) {
       angle = -1.1*(p/.3);
-    } else if (p < .7) {
-      angle = -1.1 + 2*(p-.3)/.4;
+    } else if (p<.7) {
+      angle = -1.1+2*(p-.3)/.4;
     } else {
       angle = .9*(1-(p-.7)/.3);
     }
 
     d.rightArm.rotation.z = angle;
 
-    if (d.attackType === "down") {
+    if (d.attackType==="down") {
       d.rightArm.rotation.x = -.35;
-    } else if (d.attackType === "up") {
+    } else if (d.attackType==="up") {
       d.rightArm.rotation.x = .35;
     }
 
@@ -2687,7 +2502,7 @@ animateKnight = function(c,dt,moving) {
     d.rightArm.rotation.set(0,0,0);
   }
 
-  if (d.hitAnim > 0) {
+  if (d.hitAnim>0) {
     d.hitAnim = Math.max(0,d.hitAnim-dt);
     d.body.rotation.z =
       Math.sin(d.hitAnim/.2*Math.PI)*.08;
@@ -2696,9 +2511,9 @@ animateKnight = function(c,dt,moving) {
   }
 };
 
-// ------------------------------
+// ========================================
 // CUSTOMIZER UI
-// ------------------------------
+// ========================================
 
 (function createCustomizer() {
   if ($("customCharacterButton")) return;
@@ -2857,7 +2672,8 @@ animateKnight = function(c,dt,moving) {
       wings:"🪽"
     };
 
-    preview.textContent = icons[accessoryInput.value] || "🛡️";
+    preview.textContent =
+      icons[accessoryInput.value] || "🛡️";
   }
 
   customButton.onclick = () => {
@@ -2895,15 +2711,17 @@ animateKnight = function(c,dt,moving) {
       );
     }
 
+    broadcastMyAppearance();
+
     panel.style.display = "none";
 
     alert("Custom karakter berhasil disimpan!");
   };
 })();
 
-// ------------------------------
+// ========================================
 // GRAFIS HD
-// ------------------------------
+// ========================================
 
 const oldSetupThree = setupThree;
 
@@ -2928,9 +2746,9 @@ setupThree = function() {
   }
 };
 
-// ------------------------------
+// ========================================
 // LOAD CUSTOM SAAT LOGIN
-// ------------------------------
+// ========================================
 
 const oldLoadInventory = loadInventory;
 
@@ -2939,9 +2757,9 @@ loadInventory = function() {
   loadCharacterAppearance();
 };
 
-// ------------------------------
-// PAKAI MODEL CHIBI SAAT MULAI
-// ------------------------------
+// ========================================
+// TERAPKAN KARAKTER DAN SENJATA
+// ========================================
 
 const oldStartGame = startGame;
 
@@ -2949,10 +2767,7 @@ startGame = function(mode="solo") {
   oldStartGame(mode);
 
   if (player) {
-    applyCharacterAppearance(
-      player,
-      characterAppearance
-    );
+    applyCharacterAppearance(player,characterAppearance);
   }
 
   if (enemy) {
@@ -2963,45 +2778,75 @@ startGame = function(mode="solo") {
     });
   }
 
-  if (player && player.userData.sword) {
-    const usingBow = [
-      "bow","fireBow","iceBow"
-    ].includes(equippedWeapon);
+// ========================================
+// KIRIM POSISI DAN TAMPILAN KARAKTER
+// ========================================
 
-    player.userData.sword.visible = !usingBow;
-    player.userData.bow.visible = usingBow;
-  }
-};
+function broadcastMyAppearance() {
+  if (!MP.active || !MP.channel || !player) return;
 
-// ------------------------------
-// KIRIM TAMPILAN CUSTOM KE SERVER
-// ------------------------------
+  MP.channel.send({
+    type: "broadcast",
+    event: "position",
+    payload: {
+      id: MP.playerId,
+      username: profile?.username || "Player",
+      x: player.position.x,
+      y: player.position.y,
+      z: player.position.z,
+      rotation: player.rotation.y,
+      hp: playerHP,
+      appearance: getCharacterAppearance(),
+      weapon: equippedWeapon
+    }
+  });
+}
 
-const oldSendMyPosition = sendMyPosition;
-
-sendMyPosition = function() {
+function sendMyPosition() {
   if (!MP.active || !MP.channel || !player || !running) return;
 
   MP.channel.send({
-    type:"broadcast",
-    event:"position",
-    payload:{
-      id:MP.playerId,
-      username:profile.username,
-      slot:MP.slot,
-      x:player.position.x,
-      y:player.position.y,
-      z:player.position.z,
-      rotation:player.rotation.y,
-      hp:playerHP,
-      appearance:getCharacterAppearance()
+    type: "broadcast",
+    event: "position",
+    payload: {
+      id: MP.playerId,
+      username: profile?.username || "Player",
+      x: player.position.x,
+      y: player.position.y,
+      z: player.position.z,
+      rotation: player.rotation.y,
+      hp: playerHP,
+      appearance: getCharacterAppearance(),
+      weapon: equippedWeapon
     }
   });
-};
+}
 
-// ------------------------------
+// ========================================
+// SENJATA PEMAIN LAIN
+// ========================================
+
+function applyRemoteWeapon(character,weapon) {
+  if (!character || !character.userData) return;
+
+  const usingBow = [
+    "bow","fireBow","iceBow"
+  ].includes(weapon);
+
+  if (character.userData.sword) {
+    character.userData.sword.visible = !usingBow;
+  }
+
+  if (character.userData.bow) {
+    character.userData.bow.visible = usingBow;
+  }
+
+  character.userData.remoteWeapon = weapon || "sword";
+}
+
+// ========================================
 // TAMPILKAN CUSTOM PEMAIN LAIN
-// ------------------------------
+// ========================================
 
 const oldReceivePlayerPosition = receivePlayerPosition;
 
@@ -3012,17 +2857,142 @@ receivePlayerPosition = function(p) {
 
   const remote = remotePlayers[p.id];
 
-  if (remote && remote.mesh && p.appearance) {
-    applyCharacterAppearance(
-      remote.mesh,
-      p.appearance
-    );
+  if (remote && remote.mesh) {
+    if (p.appearance) {
+      applyCharacterAppearance(
+        remote.mesh,
+        p.appearance
+      );
+    }
+
+    applyRemoteWeapon(remote.mesh,p.weapon);
   }
 };
 
-// ------------------------------
-// PERBAIKAN LABEL DI ATAS KEPALA
-// ------------------------------
+  if (player && player.userData.sword) {
+    const usingBow = [
+      "bow","fireBow","iceBow"
+    ].includes(equippedWeapon);
+
+    player.userData.sword.visible = !usingBow;
+
+    if (player.userData.bow) {
+      player.userData.bow.visible = usingBow;
+    }
+  }
+};
+
+// ========================================
+// UPDATE TAMPILAN PEMAIN LAIN
+// ========================================
+
+function updateRemoteAppearance(payload) {
+  if (!payload || !payload.id || payload.id === MP.playerId) return;
+
+  if (!remotePlayers[payload.id] && gameMode === "multi" && scene) {
+    receivePlayerPosition({
+      id: payload.id,
+      username: payload.username || "Pemain",
+      slot: payload.slot || 0,
+      x: payload.x ?? 0,
+      y: payload.y ?? 0,
+      z: payload.z ?? 0,
+      rotation: payload.rotation ?? 0,
+      hp: payload.hp ?? 100,
+      appearance: payload.appearance,
+      weapon: payload.weapon
+    });
+  }
+
+  const remote = remotePlayers[payload.id];
+
+  if (!remote || !remote.mesh) return;
+
+  if (payload.appearance) {
+    applyCharacterAppearance(
+      remote.mesh,
+      payload.appearance
+    );
+  }
+
+  if (payload.weapon) {
+    applyRemoteWeapon(remote.mesh,payload.weapon);
+  }
+}
+
+// ========================================
+// SINKRONISASI PEMAIN ONLINE
+// ========================================
+
+function syncPresencePlayers() {
+  if (!MP.channel || !MP.active || gameMode !== "multi" || !scene) return;
+
+  let state = {};
+
+  try {
+    state = MP.channel.presenceState() || {};
+  } catch (e) {
+    console.warn("Gagal membaca Presence:",e);
+    return;
+  }
+
+  Object.keys(state).forEach(id => {
+    if (id === MP.playerId) return;
+
+    const entries = state[id];
+    const presence = Array.isArray(entries) ? entries[0] : entries;
+
+    if (!presence) return;
+
+    receivePlayerPosition({
+      id: presence.id || id,
+      username: presence.username || "Pemain",
+      slot: presence.slot || 0,
+      x: presence.x ?? 0,
+      y: presence.y ?? 0,
+      z: presence.z ?? 0,
+      rotation: presence.rotation ?? 0,
+      hp: presence.hp ?? 100,
+      appearance: presence.appearance || null,
+      weapon: presence.weapon || "sword"
+    });
+  });
+}
+
+// ========================================
+// BROADCAST TAMPILAN CUSTOM
+// ========================================
+
+function broadcastMyAppearance() {
+  if (!MP.active || !MP.channel || !user) return;
+
+  const payload = {
+    id: MP.playerId,
+    username: profile ? profile.username : "Pemain",
+    slot: MP.slot,
+    appearance: getCharacterAppearance(),
+    weapon: equippedWeapon,
+    x: player ? player.position.x : 0,
+    y: player ? player.position.y : 0,
+    z: player ? player.position.z : 0,
+    rotation: player ? player.rotation.y : 0,
+    hp: playerHP
+  };
+
+  MP.channel.track(payload).catch(e => {
+    console.warn("Gagal memperbarui Presence karakter:",e);
+  });
+
+  MP.channel.send({
+    type: "broadcast",
+    event: "appearance",
+    payload
+  });
+}
+
+// ========================================
+// PERBAIKAN LABEL NAMA DI ATAS KEPALA
+// ========================================
 
 makeNameTag = function(text,color) {
   const canvas = document.createElement("canvas");
@@ -3045,9 +3015,9 @@ makeNameTag = function(text,color) {
 
   const sprite = new THREE.Sprite(
     new THREE.SpriteMaterial({
-      map:texture,
-      transparent:true,
-      depthTest:false
+      map: texture,
+      transparent: true,
+      depthTest: false
     })
   );
 
@@ -3056,6 +3026,10 @@ makeNameTag = function(text,color) {
 
   return sprite;
 };
+
+// ========================================
+// BAR NYAWA DI ATAS KEPALA
+// ========================================
 
 makeHeadHealthBar = function() {
   const canvas = document.createElement("canvas");
@@ -3074,9 +3048,9 @@ makeHeadHealthBar = function() {
 
   const sprite = new THREE.Sprite(
     new THREE.SpriteMaterial({
-      map:texture,
-      transparent:true,
-      depthTest:false
+      map: texture,
+      transparent: true,
+      depthTest: false
     })
   );
 
@@ -3090,6 +3064,4 @@ makeHeadHealthBar = function() {
   return sprite;
 };
 
-console.log(
-  "Sword Battle: Chibi HD + Custom Character aktif!"
-);
+console.log("Sword Battle: Chibi HD + Custom Character aktif!");
