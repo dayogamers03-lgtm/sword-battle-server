@@ -972,17 +972,20 @@ function createControls() {
 
     // Tekan kedua dalam 350 ms saat masih di udara
     if (
-      isJumping &&
-      lastJumpPress > 0 &&
-      now - lastJumpPress <= jumpDoubleTapTime &&
-      !isSalto
-    ) {
-      isSalto = true;
-      saltoProgress = 0;
-      lastJumpPress = 0;
+  isJumping &&
+  lastJumpPress > 0 &&
+  now - lastJumpPress <= jumpDoubleTapTime &&
+  !isSalto
+) {
+  isSalto = true;
+  saltoProgress = 0;
 
-      return;
-    }
+  // Tambahan tenaga ke atas saat salto
+  velocityY = 14;
+
+  lastJumpPress = 0;
+  return;
+}
 
     // Lompat pertama
     if (!isJumping) {
