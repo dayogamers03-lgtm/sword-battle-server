@@ -119,7 +119,12 @@ if (!renderer) {
 // ========================================
 
 document.getElementById("serverButton").onclick = () => {
-  alert("MULTIPLAYER\n\nSistem daftar server sedang disiapkan.");
+  alert(
+    "CHIBI KINGDOM - WORLD 1\n\n" +
+    "Server utama\n" +
+    "Kapasitas: 20 pemain\n\n" +
+    "Tekan MAIN SEKARANG untuk masuk."
+  );
 };
 
 document.getElementById("friendsButton").onclick = () => {
