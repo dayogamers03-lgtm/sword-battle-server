@@ -960,10 +960,14 @@ function animate() {
 
   const delta = Math.min(clock.getDelta(), 0.05);
 
-  updateGame(delta);
+    updateGame(delta);
 
   if (multiplayer) {
+
+    multiplayer.sendState();
+
     multiplayer.updateRemotePlayers(delta);
+
   }
 
   renderer.render(scene, camera);
