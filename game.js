@@ -1,7 +1,7 @@
 
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 import { sb } from "./config.js";
-
+import { MultiplayerClient } from "./multiplayer.js";
 // ========================================
 // CHIBI KINGDOM PVP
 // GAME ENGINE
@@ -18,7 +18,7 @@ let camera;
 let renderer;
 let player;
 let animationId;
-
+let multiplayer = null;
 let username = "Player";
 
 let moveX = 0;
@@ -73,7 +73,9 @@ document.getElementById("startButton").onclick = () => {
   console.log("Username:", username);
 };
 
-document.getElementById("playButton").onclick = () => {
+
+document.getElementById("playButton").onclick = async () => {
+
   menuScreen.hidden = true;
   gameScreen.hidden = false;
 
@@ -82,6 +84,23 @@ document.getElementById("playButton").onclick = () => {
   }
 
   resizeGame();
+
+  try {
+
+    const joined = await multiplayer.connect();
+
+    if (!joined) {
+      alert("Server penuh! Silakan coba server lain.");
+    }
+
+  } catch (error) {
+
+    console.error("Multiplayer error:", error);
+
+    alert("Gagal terhubung ke server. Periksa koneksi internet.");
+
+  }
+
 };
 
 document.getElementById("serverButton").onclick = () => {
@@ -182,6 +201,56 @@ function initGame() {
   player = createChibi(username);
 
   scene.add(player);
+
+multiplayer = new MultiplayerClient({
+
+  sb: sb,
+
+  username: username,
+
+  roomId: "world-1",
+
+  createRemotePlayer: (data) => {
+
+    const remote = createChibi(data.username || "Player");
+
+    scene.add(remote);
+
+    return remote;
+
+  },
+
+  getState: () => ({
+
+    position: {
+      x: player.position.x,
+      y: player.position.y,
+      z: player.position.z
+    },
+
+    rotation: player.rotation.y,
+
+    moving:
+      Math.abs(moveX) > 0.05 ||
+      Math.abs(moveY) > 0.05,
+
+    attacking: attackTime > 0
+
+  }),
+
+  onPlayersChange: (players) => {
+    console.log("Pemain di server:", players.length + 1);
+  },
+
+  onConnectionChange: (status) => {
+    console.log("Status server:", status);
+  },
+
+  onError: (error) => {
+    console.error("Multiplayer:", error);
+  }
+
+});
 
   camera.position.set(0, 5, 9);
 
@@ -893,10 +962,13 @@ function animate() {
 
   updateGame(delta);
 
+  if (multiplayer) {
+    multiplayer.updateRemotePlayers(delta);
+  }
+
   renderer.render(scene, camera);
 
 }
-
 // ========================================
 // RESIZE
 // ========================================
