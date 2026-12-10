@@ -138,21 +138,22 @@ document.getElementById("statsButton").onclick = () => {
   alert("STATISTIK\n\nInformasi level, EXP, dan koin.");
 };
 // ========================================
-// TOMBOL PAUSE DAN HOME
+// MENU PAUSE
 // ========================================
 
 document.getElementById("pauseButton").onclick = () => {
+  isPaused = true;
+  document.getElementById("pauseMenu").hidden = false;
+};
 
-  isPaused = !isPaused;
-
-  document.getElementById("pauseButton").textContent =
-    isPaused ? "PLAY" : "PAUSE";
-
+document.getElementById("resumeButton").onclick = () => {
+  isPaused = false;
+  document.getElementById("pauseMenu").hidden = true;
 };
 
 document.getElementById("homeButton").onclick = async () => {
-
   isPaused = true;
+  document.getElementById("pauseMenu").hidden = true;
 
   if (multiplayer) {
     try {
@@ -169,7 +170,6 @@ document.getElementById("homeButton").onclick = async () => {
 
   gameScreen.hidden = true;
   menuScreen.hidden = false;
-
 };
 // ========================================
 // MEMBUAT GAME
