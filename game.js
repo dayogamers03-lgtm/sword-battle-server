@@ -2,13 +2,120 @@
 // SWORD BATTLE 3D - MULTIPLAYER 10 PLAYER
 // Memerlukan config.js sebelum game.js
 // ========================================
-
+animateKnight
 let user = null, profile = null;
 let scene, camera, renderer, clock;
 let player, enemy;
-let running = false, gameEnded = false;
+let running =  bow.position.set(0,-.43,.13); false, gameEnded = false;
 let playerHP = 100, enemyHP = 100;
-let attackCooldown = 0, enemyCooldown = 0;
+let attackCooldown = 0, enemyCooldofunction shootArrow() {
+  if (!running || gameEnded || attackCooldown>0) return;
+
+  attackCooldown = .75;
+  triggerKnightAttack(player,"side");
+
+  if (gameMode==="multi") {
+    sendMultiplayerAttack("side");
+    $("message").textContent = "🏹 MENEMBAK!";
+    return;
+  }
+
+  const direction = new THREE.Vector3(
+    Math.sin(player.rotation.y),
+    0,
+    Math.cos(player.rotation.y)
+  ).normalize();
+
+  const arrow = new THREE.Group();
+
+  let arrowColor = 0xd9d9d9;
+  if (equippedWeapon==="fireBow") arrowColor=0xff4515;
+  if (equippedWeapon==="iceBow") arrowColor=0x55ddff;
+
+  const material = new THREE.MeshStandardMaterial({
+    color:arrowColor,
+    emissive:arrowColor,
+    emissiveIntensity:.25
+  });
+
+  const shaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(.025,.025,.9,8),
+    material
+  );
+
+  arrow.add(shaft);
+
+  const head = new THREE.Mesh(
+    new THREE.ConeGeometry(.09,.25,8),
+    material
+  );
+
+  head.position.y=.55;
+  arrow.add(head);
+
+  arrow.position.set(
+    player.position.x+direction.x*.8,
+    player.position.y+1.5,
+    player.position.z+direction.z*.8
+  );
+
+  arrow.quaternion.setFromUnitVectors(
+    new THREE.Vector3(0,1,0),
+    direction.clone().normalize()
+  );
+
+  scene.add(arrow);
+
+  projectiles.push({
+    mesh:arrow,
+    velocity:direction.multiplyScalar(24),
+    life:2.5,
+    damage:equippedWeapon==="fireBow" ? 30 :
+      equippedWeapon==="iceBow" ? 25 : 22
+  });
+}
+
+function updateProjectiles(dt) {
+  if (!enemy) return;
+
+  for (let i=projectiles.length-1;i>=0;i--) {
+    const p = projectiles[i];
+
+    p.mesh.position.x += p.velocity.x*dt;
+    p.mesh.position.y += p.velocity.y*dt;
+    p.mesh.position.z += p.velocity.z*dt;
+    p.life -= dt;
+
+    const dx = p.mesh.position.x-enemy.position.x;
+    const dz = p.mesh.position.z-enemy.position.z;
+
+    if (Math.hypot(dx,dz)<1.15 && p.mesh.position.y<3.2) {
+      enemyHP -= p.damage;
+      enemy.userData.hitAnim = .2;
+      updateHealth();
+
+      scene.remove(p.mesh);
+      projectiles.splice(i,1);
+
+      if (enemyHP<=0) {
+        enemyHP=0;
+        enemy.userData.dead=true;
+        winGame();
+      }
+
+      continue;
+    }
+
+    if (
+      p.life<=0 ||
+      Math.abs(p.mesh.position.x)>arenaLimit ||
+      Math.abs(p.mesh.position.z)>arenaLimit
+    ) {
+      scene.remove(p.mesh);
+      projectiles.splice(i,1);
+    }
+  }
+}wn = 0;
 let jumpVelocity = 0;
 let joystick = { x: 0, y: 0 };
 let arenaLimit = 45;
@@ -2578,7 +2685,7 @@ function makeKnight(color, appearance = null) {
 
   bow.position.set(0,-.43,.13);
   bow.rotation.z = Math.PI/2;
-  rightArm.add(bow);
+  leftArm.add(bow);
 
   bow.visible = false;
 
@@ -2641,7 +2748,6 @@ function applyCharacterAppearance(character, appearance) {
 // ------------------------------
 // ANIMASI CHIBI
 // ------------------------------
-
 animateKnight = function(c,dt,moving) {
   if (!c) return;
 
@@ -2656,10 +2762,6 @@ animateKnight = function(c,dt,moving) {
   d.leftLeg.rotation.x = swing;
   d.rightLeg.rotation.x = -swing;
 
-  d.leftArm.rotation.x = -swing*.4;
-  d.leftArm.rotation.y = 0;
-  d.leftArm.rotation.z = 0;
-
   d.body.position.y =
     1.25 + (moving
       ? Math.abs(Math.sin(d.walkTime*2))*.045
@@ -2667,35 +2769,38 @@ animateKnight = function(c,dt,moving) {
 
   if (d.attackAnim > 0) {
     d.attackAnim = Math.max(0,d.attackAnim-dt);
-
     const p = 1-d.attackAnim/.48;
 
-    let angle = 0;
+    if (d.attackType === "shoot") {
+      let pull = 0;
+      if (p < 0.35) pull = p / 0.35;
+      else if (p < 0.55) pull = 1;
+      else pull = 1 - (p - 0.55) / 0.45;
 
-    if (p < .3) {
-      angle = -1.1*(p/.3);
-    } else if (p < .7) {
-      angle = -1.1 + 2*(p-.3)/.4;
+      d.leftArm.rotation.set(-1.35, 0, 0.25);
+      d.rightArm.rotation.set(-1.35 + pull*0.35, 0, -0.45 + pull*0.55);
+      d.body.rotation.x = 0.08 * pull;
     } else {
-      angle = .9*(1-(p-.7)/.3);
+      let angle = 0;
+      if (p < .3) angle = -1.1*(p/.3);
+      else if (p < .7) angle = -1.1 + 2*(p-.3)/.4;
+      else angle = .9*(1-(p-.7)/.3);
+
+      d.rightArm.rotation.z = angle;
+      d.leftArm.rotation.set(-swing*.4, 0, 0);
+
+      if (d.attackType === "down") d.rightArm.rotation.x = -.35;
+      else if (d.attackType === "up") d.rightArm.rotation.x = .35;
     }
-
-    d.rightArm.rotation.z = angle;
-
-    if (d.attackType === "down") {
-      d.rightArm.rotation.x = -.35;
-    } else if (d.attackType === "up") {
-      d.rightArm.rotation.x = .35;
-    }
-
   } else {
     d.rightArm.rotation.set(0,0,0);
+    d.leftArm.rotation.set(-swing*.4, 0, 0);
+    d.body.rotation.x = 0;
   }
 
   if (d.hitAnim > 0) {
     d.hitAnim = Math.max(0,d.hitAnim-dt);
-    d.body.rotation.z =
-      Math.sin(d.hitAnim/.2*Math.PI)*.08;
+    d.body.rotation.z = Math.sin(d.hitAnim/.2*Math.PI)*.08;
   } else if (!d.dead && d.attackAnim<=0) {
     d.body.rotation.z = 0;
   }
