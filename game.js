@@ -30,13 +30,19 @@ let cameraPitch = 0.28;
 let velocityY = 0;
 let isJumping = false;
 let attackTime = 0;
+let lastJumpPress = 0;
+let isSalto = false;
+let saltoProgress = 0;
+
+const jumpDoubleTapTime = 350;
+const saltoDuration = 0.55;
 let isPaused = false;
 let lastTime = 0;
 let clock = new THREE.Clock();
 
 const world = {
   size: 1000,
-  speed: 7
+  speed: 12
 };
 
 // ========================================
@@ -66,9 +72,19 @@ document.getElementById("startButton").onclick = () => {
   }
 
   username = name;
+localStorage.setItem("chibiUsername", username);
+  loadingScreen.hidden = true;
 
+const savedUsername = localStorage.getItem("chibiUsername");
+
+if (savedUsername) {
+  username = savedUsername;
   usernameScreen.hidden = true;
   menuScreen.hidden = false;
+} else {
+  usernameScreen.hidden = false;
+  menuScreen.hidden = true;
+}
 
   console.log("Username:", username);
 };
@@ -775,9 +791,17 @@ function createChibi(name) {
 // KONTROL
 // ========================================
 
+
 function createControls() {
 
   const joystick = document.getElementById("joystick");
+  const jumpButton = document.getElementById("jumpButton");
+  const attackButton = document.getElementById("attackButton");
+  const cameraButton = document.getElementById("cameraButton");
+
+  // ========================================
+  // ANALOG
+  // ========================================
 
   const knob = document.createElement("div");
 
@@ -793,40 +817,30 @@ function createControls() {
     pointer-events:none;
   `;
 
-  joystick.style.setProperty(
-    "position",
-    "absolute"
-  );
-
-  joystick.style.setProperty(
-    "touch-action",
-    "none"
-  );
-
+  joystick.style.touchAction = "none";
   joystick.appendChild(knob);
 
   let joyPointer = null;
 
   joystick.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (joyPointer !== null) return;
 
     joyPointer = e.pointerId;
-
-    joystick.setPointerCapture(joyPointer);
+    joystick.setPointerCapture(e.pointerId);
 
     updateJoystick(e);
-
   });
 
   joystick.addEventListener("pointermove", e => {
-
     if (e.pointerId !== joyPointer) return;
-
+    e.preventDefault();
     updateJoystick(e);
-
   });
 
   function updateJoystick(e) {
-
     const rect = joystick.getBoundingClientRect();
 
     const centerX = rect.width / 2;
@@ -839,53 +853,54 @@ function createControls() {
     const max = 35;
 
     if (distance > max) {
-
       dx = dx / distance * max;
       dy = dy / distance * max;
-
     }
 
     moveX = dx / max;
     moveY = dy / max;
 
-    knob.style.transform =
-      `translate(${dx}px, ${dy}px)`;
-
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
   }
 
   function resetJoystick(e) {
-
     if (e.pointerId !== joyPointer) return;
 
     joyPointer = null;
-
     moveX = 0;
     moveY = 0;
 
     knob.style.transform = "translate(0px,0px)";
-
   }
 
   joystick.addEventListener("pointerup", resetJoystick);
   joystick.addEventListener("pointercancel", resetJoystick);
+  joystick.addEventListener("lostpointercapture", () => {
+    joyPointer = null;
+    moveX = 0;
+    moveY = 0;
+    knob.style.transform = "translate(0px,0px)";
+  });
 
-  // Kamera dengan geseran layar
+  // ========================================
+  // KAMERA DENGAN GESER LAYAR
+  // ========================================
 
   let lookPointer = null;
   let lastX = 0;
   let lastY = 0;
 
+  renderer.domElement.style.touchAction = "none";
+
   renderer.domElement.addEventListener("pointerdown", e => {
+    if (lookPointer !== null) return;
 
     lookPointer = e.pointerId;
-
     lastX = e.clientX;
     lastY = e.clientY;
-
   });
 
   renderer.domElement.addEventListener("pointermove", e => {
-
     if (e.pointerId !== lookPointer) return;
 
     const dx = e.clientX - lastX;
@@ -902,61 +917,110 @@ function createControls() {
 
     lastX = e.clientX;
     lastY = e.clientY;
-
   });
 
-  renderer.domElement.addEventListener("pointerup", e => {
-    if (e.pointerId === lookPointer) lookPointer = null;
-  });
+  function stopLook(e) {
+    if (e.pointerId === lookPointer) {
+      lookPointer = null;
+    }
+  }
 
-  renderer.domElement.addEventListener("pointercancel", e => {
-    if (e.pointerId === lookPointer) lookPointer = null;
-  });
+  renderer.domElement.addEventListener("pointerup", stopLook);
+  renderer.domElement.addEventListener("pointercancel", stopLook);
 
-  // Keyboard
+  // ========================================
+  // KEYBOARD
+  // ========================================
+
+  const keys = {};
+
   window.addEventListener("keydown", e => {
+    keys[e.key.toLowerCase()] = true;
 
-    if (e.key === "w" || e.key === "ArrowUp") moveY = -1;
-    if (e.key === "s" || e.key === "ArrowDown") moveY = 1;
-    if (e.key === "a" || e.key === "ArrowLeft") moveX = -1;
-    if (e.key === "d" || e.key === "ArrowRight") moveX = 1;
+    moveX =
+      (keys["d"] || keys["arrowright"] ? 1 : 0) -
+      (keys["a"] || keys["arrowleft"] ? 1 : 0);
 
+    moveY =
+      (keys["s"] || keys["arrowdown"] ? 1 : 0) -
+      (keys["w"] || keys["arrowup"] ? 1 : 0);
   });
 
-  window.addEventListener("keyup", () => {
+  window.addEventListener("keyup", e => {
+    keys[e.key.toLowerCase()] = false;
 
-    moveX = 0;
-    moveY = 0;
+    moveX =
+      (keys["d"] || keys["arrowright"] ? 1 : 0) -
+      (keys["a"] || keys["arrowleft"] ? 1 : 0);
 
+    moveY =
+      (keys["s"] || keys["arrowdown"] ? 1 : 0) -
+      (keys["w"] || keys["arrowup"] ? 1 : 0);
   });
 
-  // Lompat
-  document.getElementById("jumpButton").onclick = () => {
+  // ========================================
+  // LOMPAT DAN DOUBLE TAP SALTO
+  // ========================================
 
-    if (!isJumping) {
+  jumpButton.style.touchAction = "none";
 
-      velocityY = 8;
-      isJumping = true;
+  jumpButton.onpointerdown = e => {
+    e.preventDefault();
+    e.stopPropagation();
 
+    const now = performance.now();
+
+    // Tekan kedua dalam 350 ms saat masih di udara
+    if (
+      isJumping &&
+      lastJumpPress > 0 &&
+      now - lastJumpPress <= jumpDoubleTapTime &&
+      !isSalto
+    ) {
+      isSalto = true;
+      saltoProgress = 0;
+      lastJumpPress = 0;
+
+      return;
     }
 
+    // Lompat pertama
+    if (!isJumping) {
+      velocityY = 8;
+      isJumping = true;
+      lastJumpPress = now;
+      isSalto = false;
+      saltoProgress = 0;
+    }
   };
 
-  // Serang
-  document.getElementById("attackButton").onclick = () => {
+  // ========================================
+  // SERANG
+  // ========================================
+
+  attackButton.style.touchAction = "none";
+
+  attackButton.onpointerdown = e => {
+    e.preventDefault();
+    e.stopPropagation();
 
     attackTime = 0.35;
-
   };
 
-  // Kamera
-  document.getElementById("cameraButton").onclick = () => {
+  // ========================================
+  // GANTI KAMERA
+  // ========================================
+
+  cameraButton.style.touchAction = "none";
+
+  cameraButton.onpointerdown = e => {
+    e.preventDefault();
+    e.stopPropagation();
 
     cameraYaw += Math.PI;
-
   };
-
 }
+
 
 // ========================================
 // KAMERA
@@ -990,14 +1054,16 @@ function updateCamera() {
 // UPDATE GAME
 // ========================================
 
+
 function updateGame(delta) {
 
   if (!player) return;
 
-  const moving = Math.abs(moveX) > 0.05 ||
-                 Math.abs(moveY) > 0.05;
+  const moving =
+    Math.abs(moveX) > 0.05 ||
+    Math.abs(moveY) > 0.05;
 
-  // Gerakan berdasarkan kamera
+  // GERAKAN BERDASARKAN KAMERA
   const direction = new THREE.Vector3(
     moveX,
     0,
@@ -1032,19 +1098,20 @@ function updateGame(delta) {
       world.speed * delta
     );
 
-    player.rotation.y = Math.atan2(
-      movement.x,
-      movement.z
-    );
-
+    // Saat mundur, badan tidak diputar ke belakang
+    if (moveY <= 0) {
+      player.rotation.y = Math.atan2(
+        movement.x,
+        movement.z
+      );
+    }
   }
 
-  // Animasi berjalan
-  const t = clock.elapsedTime * 9;
+  // ANIMASI BERJALAN
+  const t = clock.elapsedTime * 12;
 
   const leftArm = player.userData.leftArm;
   const rightArm = player.userData.rightArm;
-
   const leftLeg = player.userData.leftLeg;
   const rightLeg = player.userData.rightLeg;
 
@@ -1063,36 +1130,54 @@ function updateGame(delta) {
 
     leftArm.rotation.x = 0;
     rightArm.rotation.x = 0;
-
   }
 
-  // Lompat
+  // LOMPAT DAN GRAVITASI
   if (isJumping) {
 
     player.position.y += velocityY * delta;
-
     velocityY -= 20 * delta;
 
+    // ANIMASI SALTO
+    if (isSalto) {
+
+      saltoProgress += delta / saltoDuration;
+
+      player.rotation.x = Math.PI * 2 * Math.min(
+        saltoProgress,
+        1
+      );
+
+      if (saltoProgress >= 1) {
+        isSalto = false;
+        saltoProgress = 0;
+        player.rotation.x = 0;
+      }
+    }
+
+    // MENDARAT
     if (player.position.y <= 0) {
 
       player.position.y = 0;
       velocityY = 0;
       isJumping = false;
 
-    }
+      isSalto = false;
+      saltoProgress = 0;
+      lastJumpPress = 0;
 
+      player.rotation.x = 0;
+    }
   }
 
-  // Animasi serang sementara
+  // ANIMASI SERANG
   if (attackTime > 0) {
 
     attackTime -= delta;
-
     rightArm.rotation.x = -1.5;
-
   }
 
-  // Awan bergerak
+  // AWAN BERGERAK
   for (const cloud of clouds) {
 
     cloud.position.x += delta * 1.2;
@@ -1100,11 +1185,9 @@ function updateGame(delta) {
     if (cloud.position.x > 300) {
       cloud.position.x = -300;
     }
-
   }
 
   updateCamera();
-
 }
 
 // ========================================
