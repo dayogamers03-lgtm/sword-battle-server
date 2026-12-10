@@ -3093,3 +3093,133 @@ makeHeadHealthBar = function() {
 console.log(
   "Sword Battle: Chibi HD + Custom Character aktif!"
 );
+
+// ========================================
+// UPDATE 1 - TOKO HANYA MENAMPILKAN SENJATA
+// ========================================
+
+shopCatalog.splice(
+  0,
+  shopCatalog.length,
+  ...shopCatalog.filter(item => item.type === "weapon")
+);
+
+console.log("Toko skin dihapus, hanya senjata tersisa!");
+
+// ========================================
+// UPDATE 2 - LANGIT, AWAN, MATAHARI HD
+// ========================================
+
+function addBeautifulSky() {
+  if (!scene || scene.userData.beautifulSkyAdded) return;
+
+  scene.userData.beautifulSkyAdded = true;
+
+  // LANGIT
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(350, 32, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0x65baff,
+      side: THREE.BackSide,
+      depthWrite: false
+    })
+  );
+
+  sky.renderOrder = -10;
+  scene.add(sky);
+
+  // MATAHARI
+  const sun = new THREE.Mesh(
+    new THREE.SphereGeometry(5, 32, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0xfff0a0
+    })
+  );
+
+  sun.position.set(35, 55, -65);
+  scene.add(sun);
+
+  // CAHAYA MATAHARI
+  const sunlight = new THREE.DirectionalLight(
+    0xffedc2,
+    2.2
+  );
+
+  sunlight.position.set(35, 55, -40);
+  sunlight.castShadow = true;
+  sunlight.shadow.mapSize.set(2048, 2048);
+
+  scene.add(sunlight);
+
+  const sunGlow = new THREE.PointLight(
+    0xffd98a,
+    1.5,
+    180
+  );
+
+  sunGlow.position.copy(sun.position);
+  scene.add(sunGlow);
+
+  // AWAN
+  const cloudMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 1
+  });
+
+  function createCloud(x, y, z, scale) {
+    const cloud = new THREE.Group();
+
+    const parts = [
+      [-1.2, 0, 0, 1.2],
+      [0, 0.35, 0, 1.5],
+      [1.2, 0, 0, 1.1],
+      [0.3, -0.2, 0.5, 1.1]
+    ];
+
+    for (const p of parts) {
+      const puff = new THREE.Mesh(
+        new THREE.SphereGeometry(p[3], 16, 12),
+        cloudMaterial
+      );
+
+      puff.position.set(p[0], p[1], p[2]);
+      puff.scale.y = 0.65;
+      cloud.add(puff);
+    }
+
+    cloud.position.set(x, y, z);
+    cloud.scale.setScalar(scale);
+
+    scene.add(cloud);
+  }
+
+  createCloud(-35, 25, -30, 2.5);
+  createCloud(20, 30, -45, 2.2);
+  createCloud(45, 23, 15, 2.8);
+  createCloud(-45, 32, 25, 2.4);
+  createCloud(0, 38, 55, 2.5);
+  createCloud(65, 35, -20, 2.6);
+
+  // CAHAYA LINGKUNGAN
+  const ambient = new THREE.HemisphereLight(
+    0xc9e8ff,
+    0x65704d,
+    1.1
+  );
+
+  scene.add(ambient);
+
+  console.log("Langit HD, awan dan matahari aktif!");
+}
+
+// PASANG KE SETUP THREE.JS
+const previousSkySetup = setupThree;
+
+setupThree = function() {
+  previousSkySetup();
+
+  addBeautifulSky();
+};
+
+// Jika scene sudah dibuat sebelumnya
+addBeautifulSky();
