@@ -3568,3 +3568,79 @@ playerAttack = function(type = "side") {
 };
 
 console.log("Animasi pedang RPG aktif!");
+
+// ========================================
+// UPDATE 6 - TOMBOL 3 MODE KAMERA
+// ========================================
+
+let cameraMode = 1;
+
+const cameraModeNames = [
+  "👁 KAMERA 1",
+  "📷 KAMERA 2",
+  "🔄 KAMERA 3"
+];
+
+// TOMBOL KAMERA
+(function createCameraButton() {
+  if ($("cameraSwitchButton")) return;
+
+  const style = document.createElement("style");
+
+  style.textContent = `
+    #cameraSwitchButton {
+      position: fixed;
+      top: 75px;
+      right: 12px;
+      z-index: 99998;
+      padding: 12px 15px;
+      border: 2px solid white;
+      border-radius: 12px;
+      background: #1d4ed8;
+      color: white;
+      font-weight: bold;
+      font-size: 13px;
+      box-shadow: 0 3px 8px #0008;
+      display: none;
+    }
+
+    #cameraSwitchButton:active {
+      transform: scale(.93);
+    }
+  `;
+
+  document.head.appendChild(style);
+
+  const button = document.createElement("button");
+
+  button.id = "cameraSwitchButton";
+  button.textContent = cameraModeNames[cameraMode - 1];
+
+  document.body.appendChild(button);
+
+  button.onclick = function() {
+    cameraMode++;
+
+    if (cameraMode > 3) {
+      cameraMode = 1;
+    }
+
+    button.textContent =
+      cameraModeNames[cameraMode - 1];
+
+    if (player) {
+      player.visible = cameraMode !== 1;
+    }
+  };
+
+  const previousShowScreenCamera = showScreen;
+
+  showScreen = function(id) {
+    previousShowScreenCamera(id);
+
+    button.style.display =
+      id === "gameScreen" ? "block" : "none";
+  };
+})();
+
+console.log("Tombol kamera aktif!");
