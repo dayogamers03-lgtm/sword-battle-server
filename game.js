@@ -115,33 +115,137 @@ if (!renderer) {
 };
 
 // ========================================
-// MENU FITUR GAME
+// MENU SEMUA FITUR GAME
 // ========================================
 
+function openFeature(name) {
+  const feature = document.getElementById("featureScreen");
+  const title = document.getElementById("featureTitle");
+  const content = document.getElementById("featureContent");
+
+  title.textContent = name;
+  content.innerHTML = "";
+
+  // MULTIPLAYER
+  if (name === "MULTIPLAYER") {
+    content.innerHTML = `
+      <h2>CHIBI KINGDOM</h2>
+      <h3>WORLD 1</h3>
+      <p>Server utama</p>
+      <p>Kapasitas maksimal: 20 pemain</p>
+      <button id="joinWorldButton">MASUK SERVER</button>
+    `;
+
+    document.getElementById("joinWorldButton").onclick = async () => {
+      feature.hidden = true;
+      menuScreen.hidden = true;
+      gameScreen.hidden = false;
+
+      if (!renderer) {
+        initGame();
+      } else {
+        isPaused = false;
+        document.getElementById("pauseMenu").hidden = true;
+        clock.start();
+        animate();
+      }
+
+      try {
+        const joined = await multiplayer.connect();
+
+        if (!joined) {
+          alert("Server penuh! Maksimal 20 pemain.");
+          gameScreen.hidden = true;
+          feature.hidden = false;
+        }
+      } catch (error) {
+        console.error("Multiplayer error:", error);
+        alert("Gagal terhubung ke server.");
+        gameScreen.hidden = true;
+        feature.hidden = false;
+      }
+    };
+
+    feature.hidden = false;
+    menuScreen.hidden = true;
+    return;
+  }
+
+  // PERTEMANAN
+  if (name === "PERTEMANAN") {
+    content.innerHTML = `
+      <h3>CARI TEMAN</h3>
+      <input id="friendSearch" placeholder="Masukkan username">
+      <button id="searchFriendButton">CARI PEMAIN</button>
+      <h3>DAFTAR TEMAN</h3>
+      <p>Belum ada teman.</p>
+    `;
+  }
+
+  // SHOP
+  if (name === "SHOP") {
+    content.innerHTML = `
+      <h3>KOINS: 0</h3>
+      <p>Pedang - 100 koin</p>
+      <button disabled>BELI</button>
+      <p>Sabit - 200 koin</p>
+      <button disabled>BELI</button>
+      <p>Busur - 150 koin</p>
+      <button disabled>BELI</button>
+    `;
+  }
+
+  // CUSTOM KARAKTER
+  if (name === "CUSTOM KARAKTER") {
+    content.innerHTML = `
+      <h3>UBAH KARAKTER</h3>
+      <p>Warna karakter</p>
+      <input type="color" id="characterColor" value="#ffccaa">
+      <p>Kostum dan aksesori akan ditambahkan.</p>
+    `;
+  }
+
+  // STATISTIK
+  if (name === "STATISTIK") {
+    content.innerHTML = `
+      <h3>LEVEL 1</h3>
+      <p>EXP: 0</p>
+      <p>KOIN: 0</p>
+      <p>KEMENANGAN: 0</p>
+    `;
+  }
+
+  feature.hidden = false;
+  menuScreen.hidden = true;
+}
+
+// TOMBOL MENU
 document.getElementById("serverButton").onclick = () => {
-  alert(
-    "CHIBI KINGDOM - WORLD 1\n\n" +
-    "Server utama\n" +
-    "Kapasitas: 20 pemain\n\n" +
-    "Tekan MAIN SEKARANG untuk masuk."
-  );
+  openFeature("MULTIPLAYER");
 };
 
 document.getElementById("friendsButton").onclick = () => {
-  alert("PERTEMANAN\n\nFitur teman sedang disiapkan.");
+  openFeature("PERTEMANAN");
 };
 
 document.getElementById("shopButton").onclick = () => {
-  alert("SHOP\n\nTempat membeli senjata dan armor.");
+  openFeature("SHOP");
 };
 
 document.getElementById("customButton").onclick = () => {
-  alert("CUSTOM KARAKTER\n\nFitur ganti kostum dan aksesori.");
+  openFeature("CUSTOM KARAKTER");
 };
 
 document.getElementById("statsButton").onclick = () => {
-  alert("STATISTIK\n\nInformasi level, EXP, dan koin.");
+  openFeature("STATISTIK");
 };
+
+// TOMBOL KEMBALI
+document.getElementById("featureBackButton").onclick = () => {
+  document.getElementById("featureScreen").hidden = true;
+  document.getElementById("menuScreen").hidden = false;
+};
+
 // ========================================
 // MENU PAUSE
 // ========================================
