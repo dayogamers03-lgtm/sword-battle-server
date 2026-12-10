@@ -1,4 +1,5 @@
-   // ========================================
+  alert("GAME.JS BERJALAN");
+ // ========================================
 // SWORD BATTLE 3D - MULTIPLAYER 10 PLAYER
 // Memerlukan config.js sebelum game.js
 // ========================================
