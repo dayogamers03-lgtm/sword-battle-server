@@ -1783,10 +1783,10 @@ function animate() {
 }
 
 // ========================================
-// UPDATE GAME DENGAN KAMERA BARU
+// GERAKAN
 // ========================================
 
-updateGame = function(dt) {
+function updateGame(dt) {
   attackCooldown = Math.max(0,attackCooldown-dt);
   enemyCooldown = Math.max(0,enemyCooldown-dt);
 
@@ -1905,78 +1905,26 @@ updateGame = function(dt) {
     });
   }
 
-  // SISTEM KAMERA 3 MODE
+  const cameraDistance=8;
+  const cameraHeight=4.2;
 
-  const forwardX = Math.sin(player.rotation.y);
-  const forwardZ = Math.cos(player.rotation.y);
+  const behindX=-Math.sin(player.rotation.y);
+  const behindZ=-Math.cos(player.rotation.y);
 
-  let desiredCamera;
-  let lookTarget;
-
-  // MODE 1: ORANG PERTAMA
-  if (cameraMode === 1) {
-    player.visible = false;
-
-    desiredCamera = new THREE.Vector3(
-      player.position.x,
-      player.position.y + 1.65,
-      player.position.z
-    );
-
-    lookTarget = new THREE.Vector3(
-      player.position.x + forwardX * 10,
-      player.position.y + 1.65,
-      player.position.z + forwardZ * 10
-    );
-  }
-
-  // MODE 2: ORANG KETIGA BELAKANG
-  else if (cameraMode === 2) {
-    player.visible = true;
-
-    const distance = 8;
-
-    desiredCamera = new THREE.Vector3(
-      player.position.x - forwardX * distance,
-      player.position.y + 4.2,
-      player.position.z - forwardZ * distance
-    );
-
-    lookTarget = new THREE.Vector3(
-      player.position.x,
-      player.position.y + 1.5,
-      player.position.z
-    );
-  }
-
-  // MODE 3: ORANG KETIGA DEPAN
-  else {
-    player.visible = true;
-
-    const distance = 8;
-
-    desiredCamera = new THREE.Vector3(
-      player.position.x + forwardX * distance,
-      player.position.y + 3.5,
-      player.position.z + forwardZ * distance
-    );
-
-    lookTarget = new THREE.Vector3(
-      player.position.x,
-      player.position.y + 1.5,
-      player.position.z
-    );
-  }
-
-  camera.position.lerp(
-    desiredCamera,
-    1-Math.pow(.001,dt)
+  const desiredCamera = new THREE.Vector3(
+    player.position.x+behindX*cameraDistance,
+    player.position.y+cameraHeight,
+    player.position.z+behindZ*cameraDistance
   );
 
-  camera.lookAt(lookTarget);
-};
+  camera.position.lerp(desiredCamera,1-Math.pow(.001,dt));
 
-console.log("Kamera 3 mode seperti Minecraft aktif!");
+  camera.lookAt(
+    player.position.x,
+    player.position.y+1.5,
+    player.position.z
+  );
+}
 
 // ========================================
 // TOMBOL
@@ -2974,78 +2922,3 @@ animateKnight = function(c,dt,moving) {
       text-align:center;
       font-size:55px;
      
-// ========================================
-// UPDATE 6 - TOMBOL 3 MODE KAMERA
-// ========================================
-
-let cameraMode = 1;
-
-const cameraModeNames = [
-  "👁 KAMERA 1",
-  "📷 KAMERA 2",
-  "🔄 KAMERA 3"
-];
-
-// TOMBOL KAMERA
-(function createCameraButton() {
-  if ($("cameraSwitchButton")) return;
-
-  const style = document.createElement("style");
-
-  style.textContent = `
-    #cameraSwitchButton {
-      position: fixed;
-      top: 75px;
-      right: 12px;
-      z-index: 99998;
-      padding: 12px 15px;
-      border: 2px solid white;
-      border-radius: 12px;
-      background: #1d4ed8;
-      color: white;
-      font-weight: bold;
-      font-size: 13px;
-      box-shadow: 0 3px 8px #0008;
-      display: none;
-    }
-
-    #cameraSwitchButton:active {
-      transform: scale(.93);
-    }
-  `;
-
-  document.head.appendChild(style);
-
-  const button = document.createElement("button");
-
-  button.id = "cameraSwitchButton";
-  button.textContent = cameraModeNames[cameraMode - 1];
-
-  document.body.appendChild(button);
-
-  button.onclick = function() {
-    cameraMode++;
-
-    if (cameraMode > 3) {
-      cameraMode = 1;
-    }
-
-    button.textContent =
-      cameraModeNames[cameraMode - 1];
-
-    if (player) {
-      player.visible = cameraMode !== 1;
-    }
-  };
-
-  const previousShowScreenCamera = showScreen;
-
-  showScreen = function(id) {
-    previousShowScreenCamera(id);
-
-    button.style.display =
-      id === "gameScreen" ? "block" : "none";
-  };
-})();
-
-console.log("Tombol kamera aktif!");
