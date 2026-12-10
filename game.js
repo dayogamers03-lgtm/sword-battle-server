@@ -1,4 +1,4 @@
-  // ========================================
+// ========================================
 // SWORD BATTLE 3D - MULTIPLAYER 10 PLAYER
 // Memerlukan config.js sebelum game.js
 // ========================================
@@ -18,14 +18,7 @@ let scene, camera, renderer, clock;function shootArrow() {
 
   const direction = new THREE.Vector3(
     Math.sin(player.rotation.y),
-    0,camera.position.lerp(desiredCamera,1-Math.pow(.001,dt));
-
-  camera.lookAt(
-    player.position.x,
-    player.position.y+1.5,
-    player.position.z
-  );
-}
+    0,
     Math.cos(player.rotation.y)
   ).normalize();
 
@@ -121,11 +114,6 @@ function updateProjectiles(dt) {
 }
 
 let player, enemy;
-// ========================================
-// UPDATE 6 - MODE KAMERA
-// ========================================
-
-let cameraMode = 2;
 let running = false, gameEnded = false;
 let playerHP = 100, enemyHP = 100;
 let attackCooldown = 0, enemyCooldown = 0;
@@ -1795,10 +1783,10 @@ function animate() {
 }
 
 // ========================================
-// GERAKAN
+// UPDATE GAME DENGAN KAMERA BARU
 // ========================================
 
-function updateGame(dt) {
+updateGame = function(dt) {
   attackCooldown = Math.max(0,attackCooldown-dt);
   enemyCooldown = Math.max(0,enemyCooldown-dt);
 
@@ -1917,79 +1905,78 @@ function updateGame(dt) {
     });
   }
 
-  const cameraDistance=8;
-  const cameraHeight=4.2;
+  // SISTEM KAMERA 3 MODE
 
-  const behindX=-Math.sin(player.rotation.y);
-  const behindZ=-Math.cos(player.rotation.y);
+  const forwardX = Math.sin(player.rotation.y);
+  const forwardZ = Math.cos(player.rotation.y);
 
-  const desiredCamera = new THREE.Vector3(
-    player.position.x+behindX*cameraDistance,
-    player.position.y+cameraHeight,
-    player.position.z+behindZ*cameraDistance
-  );
+  let desiredCamera;
+  let lookTarget;
 
-  
-  // ========================================
-  // UPDATE 6C - 3 MODE KAMERA
-  // ========================================
-
+  // MODE 1: ORANG PERTAMA
   if (cameraMode === 1) {
-    // FIRST PERSON
     player.visible = false;
 
-    const desiredCamera = new THREE.Vector3(
+    desiredCamera = new THREE.Vector3(
       player.position.x,
-      player.position.y + 1.55,
+      player.position.y + 1.65,
       player.position.z
     );
 
-    camera.position.lerp(desiredCamera,1-Math.pow(.001,dt));
-
-    camera.lookAt(
-      player.position.x + Math.sin(player.rotation.y)*5,
-      player.position.y + 1.45,
-      player.position.z + Math.cos(player.rotation.y)*5
+    lookTarget = new THREE.Vector3(
+      player.position.x + forwardX * 10,
+      player.position.y + 1.65,
+      player.position.z + forwardZ * 10
     );
+  }
 
-  } else if (cameraMode === 2) {
-    // THIRD PERSON
+  // MODE 2: ORANG KETIGA BELAKANG
+  else if (cameraMode === 2) {
     player.visible = true;
 
-    const desiredCamera = new THREE.Vector3(
-      player.position.x - Math.sin(player.rotation.y)*8,
+    const distance = 8;
+
+    desiredCamera = new THREE.Vector3(
+      player.position.x - forwardX * distance,
       player.position.y + 4.2,
-      player.position.z - Math.cos(player.rotation.y)*8
+      player.position.z - forwardZ * distance
     );
 
-    camera.position.lerp(desiredCamera,1-Math.pow(.001,dt));
-
-    camera.lookAt(
+    lookTarget = new THREE.Vector3(
       player.position.x,
       player.position.y + 1.5,
       player.position.z
     );
+  }
 
-  } else {
-    // KAMERA JAUH
+  // MODE 3: ORANG KETIGA DEPAN
+  else {
     player.visible = true;
 
-    const desiredCamera = new THREE.Vector3(
-      player.position.x - Math.sin(player.rotation.y)*14,
-      player.position.y + 7.5,
-      player.position.z - Math.cos(player.rotation.y)*14
+    const distance = 8;
+
+    desiredCamera = new THREE.Vector3(
+      player.position.x + forwardX * distance,
+      player.position.y + 3.5,
+      player.position.z + forwardZ * distance
     );
 
-    camera.position.lerp(desiredCamera,1-Math.pow(.001,dt));
-
-    camera.lookAt(
+    lookTarget = new THREE.Vector3(
       player.position.x,
-      player.position.y + 1,
+      player.position.y + 1.5,
       player.position.z
     );
   }
-}
 
+  camera.position.lerp(
+    desiredCamera,
+    1-Math.pow(.001,dt)
+  );
+
+  camera.lookAt(lookTarget);
+};
+
+console.log("Kamera 3 mode seperti Minecraft aktif!");
 
 // ========================================
 // TOMBOL
@@ -2030,11 +2017,6 @@ $("jumpButton").addEventListener("pointerdown",e => {
   if (running && player && player.position.y<=0) {
     jumpVelocity=8;
   }
-});
-
-$("cameraButton").addEventListener("pointerdown",e => {
-  e.preventDefault();
-  toggleCameraMode();
 });
 
 // ========================================
@@ -2991,671 +2973,79 @@ animateKnight = function(c,dt,moving) {
     #characterPreview {
       text-align:center;
       font-size:55px;
-      padding:12px;
-      background:#0b1727;
-      border-radius:12px;
+     
+// ========================================
+// UPDATE 6 - TOMBOL 3 MODE KAMERA
+// ========================================
+
+let cameraMode = 1;
+
+const cameraModeNames = [
+  "👁 KAMERA 1",
+  "📷 KAMERA 2",
+  "🔄 KAMERA 3"
+];
+
+// TOMBOL KAMERA
+(function createCameraButton() {
+  if ($("cameraSwitchButton")) return;
+
+  const style = document.createElement("style");
+
+  style.textContent = `
+    #cameraSwitchButton {
+      position: fixed;
+      top: 75px;
+      right: 12px;
+      z-index: 99998;
+      padding: 12px 15px;
+      border: 2px solid white;
+      border-radius: 12px;
+      background: #1d4ed8;
+      color: white;
+      font-weight: bold;
+      font-size: 13px;
+      box-shadow: 0 3px 8px #0008;
+      display: none;
+    }
+
+    #cameraSwitchButton:active {
+      transform: scale(.93);
     }
   `;
 
   document.head.appendChild(style);
 
-  const customButton = document.createElement("button");
-  customButton.id = "customCharacterButton";
-  customButton.textContent = "🎨 CUSTOM KARAKTER";
+  const button = document.createElement("button");
 
-  const shopButton = $("shopButton");
+  button.id = "cameraSwitchButton";
+  button.textContent = cameraModeNames[cameraMode - 1];
 
-  if (shopButton && shopButton.parentElement) {
-    shopButton.insertAdjacentElement("afterend",customButton);
-  } else {
-    $("menuScreen")?.appendChild(customButton);
-  }
+  document.body.appendChild(button);
 
-  const panel = document.createElement("div");
-  panel.id = "characterCustomizer";
+  button.onclick = function() {
+    cameraMode++;
 
-  panel.innerHTML = `
-    <div class="customBox">
-      <h2>🎨 CUSTOM KARAKTER</h2>
-
-      <div id="characterPreview">🛡️</div>
-
-      <label>Warna badan</label>
-      <input id="customBodyColor" type="color" value="#2879db">
-
-      <label>Warna armor</label>
-      <input id="customArmorColor" type="color" value="#17283f">
-
-      <label>Aksesori kepala</label>
-      <select id="customAccessory">
-        <option value="none">Tanpa aksesori</option>
-        <option value="crown">👑 Mahkota</option>
-        <option value="horns">😈 Tanduk</option>
-        <option value="wings">🪽 Sayap</option>
-      </select>
-
-      <button id="saveCharacterAppearance">
-        SIMPAN & PAKAI
-      </button>
-
-      <button id="closeCharacterCustomizer">
-        KEMBALI
-      </button>
-    </div>
-  `;
-
-  document.body.appendChild(panel);
-
-  const bodyInput = $("customBodyColor");
-  const armorInput = $("customArmorColor");
-  const accessoryInput = $("customAccessory");
-
-  function refreshPreview() {
-    const preview = $("characterPreview");
-
-    preview.style.border =
-      "3px solid " + bodyInput.value;
-
-    preview.style.color = armorInput.value;
-
-    const icons = {
-      none:"🛡️",
-      crown:"👑",
-      horns:"😈",
-      wings:"🪽"
-    };
-
-    preview.textContent = icons[accessoryInput.value] || "🛡️";
-  }
-
-  customButton.onclick = () => {
-    loadCharacterAppearance();
-
-    bodyInput.value = characterAppearance.bodyColor;
-    armorInput.value = characterAppearance.armorColor;
-    accessoryInput.value = characterAppearance.accessory;
-
-    refreshPreview();
-    panel.style.display = "flex";
-  };
-
-  bodyInput.oninput = refreshPreview;
-  armorInput.oninput = refreshPreview;
-  accessoryInput.onchange = refreshPreview;
-
-  $("closeCharacterCustomizer").onclick = () => {
-    panel.style.display = "none";
-  };
-
-  $("saveCharacterAppearance").onclick = () => {
-    characterAppearance = {
-      bodyColor:bodyInput.value,
-      armorColor:armorInput.value,
-      accessory:accessoryInput.value
-    };
-
-    saveCharacterAppearance();
-
-    if (player) {
-      applyCharacterAppearance(
-        player,
-        characterAppearance
-      );
+    if (cameraMode > 3) {
+      cameraMode = 1;
     }
 
-    panel.style.display = "none";
+    button.textContent =
+      cameraModeNames[cameraMode - 1];
 
-    alert("Custom karakter berhasil disimpan!");
+    if (player) {
+      player.visible = cameraMode !== 1;
+    }
+  };
+
+  const previousShowScreenCamera = showScreen;
+
+  showScreen = function(id) {
+    previousShowScreenCamera(id);
+
+    button.style.display =
+      id === "gameScreen" ? "block" : "none";
   };
 })();
 
-// ------------------------------
-// GRAFIS HD
-// ------------------------------
-
-const oldSetupThree = setupThree;
-
-setupThree = function() {
-  oldSetupThree();
-
-  if (!renderer) return;
-
-  renderer.setPixelRatio(
-    Math.min(window.devicePixelRatio || 1,1.8)
-  );
-
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
-
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-
-  if (scene) {
-    scene.fog = new THREE.Fog(0x91b5d0,55,120);
-  }
-};
-
-// ------------------------------
-// LOAD CUSTOM SAAT LOGIN
-// ------------------------------
-
-const oldLoadInventory = loadInventory;
-
-loadInventory = function() {
-  oldLoadInventory();
-  loadCharacterAppearance();
-};
-
-// ------------------------------
-// PAKAI MODEL CHIBI SAAT MULAI
-// ------------------------------
-
-const oldStartGame = startGame;
-
-startGame = function(mode="solo") {
-  oldStartGame(mode);
-
-  if (player) {
-    applyCharacterAppearance(
-      player,
-      characterAppearance
-    );
-  }
-
-  if (enemy) {
-    applyCharacterAppearance(enemy,{
-      bodyColor:"#a52d36",
-      armorColor:"#35151d",
-      accessory:"horns"
-    });
-  }
-
-  if (player && player.userData.sword) {
-    const usingBow = [
-      "bow","fireBow","iceBow"
-    ].includes(equippedWeapon);
-
-    player.userData.sword.visible = !usingBow;
-    player.userData.bow.visible = usingBow;
-  }
-};
-
-// ------------------------------
-// KIRIM TAMPILAN CUSTOM KE SERVER
-// ------------------------------
-
-const oldSendMyPosition = sendMyPosition;
-
-sendMyPosition = function() {
-  if (!MP.active || !MP.channel || !player || !running) return;
-
-  MP.channel.send({
-    type:"broadcast",
-    event:"position",
-    payload:{
-      id:MP.playerId,
-      username:profile.username,
-      slot:MP.slot,
-      x:player.position.x,
-      y:player.position.y,
-      z:player.position.z,
-      rotation:player.rotation.y,
-      hp:playerHP,
-      appearance:getCharacterAppearance()
-    }
-  });
-};
-
-// ------------------------------
-// TAMPILKAN CUSTOM PEMAIN LAIN
-// ------------------------------
-
-const oldReceivePlayerPosition = receivePlayerPosition;
-
-receivePlayerPosition = function(p) {
-  oldReceivePlayerPosition(p);
-
-  if (!p || !p.id) return;
-
-  const remote = remotePlayers[p.id];
-
-  if (remote && remote.mesh && p.appearance) {
-    applyCharacterAppearance(
-      remote.mesh,
-      p.appearance
-    );
-  }
-};
-
-// ------------------------------
-// PERBAIKAN LABEL DI ATAS KEPALA
-// ------------------------------
-
-makeNameTag = function(text,color) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 128;
-
-  const ctx = canvas.getContext("2d");
-
-  ctx.font = "bold 48px Arial";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-
-  ctx.shadowColor = "#000000";
-  ctx.shadowBlur = 8;
-
-  ctx.fillStyle = color;
-  ctx.fillText(String(text).slice(0,18),256,64);
-
-  const texture = new THREE.CanvasTexture(canvas);
-
-  const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({
-      map:texture,
-      transparent:true,
-      depthTest:false
-    })
-  );
-
-  sprite.scale.set(2.5,.62,1);
-  sprite.position.y = 3.35;
-
-  return sprite;
-};
-
-makeHeadHealthBar = function() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 32;
-
-  const ctx = canvas.getContext("2d");
-
-  ctx.fillStyle = "#222222";
-  ctx.fillRect(0,0,256,32);
-
-  ctx.fillStyle = "#ff2020";
-  ctx.fillRect(3,3,250,26);
-
-  const texture = new THREE.CanvasTexture(canvas);
-
-  const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({
-      map:texture,
-      transparent:true,
-      depthTest:false
-    })
-  );
-
-  sprite.scale.set(1.8,.23,1);
-  sprite.position.y = 2.98;
-
-  sprite.userData.canvas = canvas;
-  sprite.userData.context = ctx;
-  sprite.userData.texture = texture;
-
-  return sprite;
-};
-
-console.log(
-  "Sword Battle: Chibi HD + Custom Character aktif!"
-);
-
-// ========================================
-// UPDATE 1 - TOKO HANYA MENAMPILKAN SENJATA
-// ========================================
-
-shopCatalog.splice(
-  0,
-  shopCatalog.length,
-  ...shopCatalog.filter(item => item.type === "weapon")
-);
-
-console.log("Toko skin dihapus, hanya senjata tersisa!");
-
-// ========================================
-// UPDATE 2 - LANGIT, AWAN, MATAHARI HD
-// ========================================
-
-function addBeautifulSky() {
-  if (!scene || scene.userData.beautifulSkyAdded) return;
-
-  scene.userData.beautifulSkyAdded = true;
-
-  // LANGIT
-  const sky = new THREE.Mesh(
-    new THREE.SphereGeometry(350, 32, 24),
-    new THREE.MeshBasicMaterial({
-      color: 0x65baff,
-      side: THREE.BackSide,
-      depthWrite: false
-    })
-  );
-
-  sky.renderOrder = -10;
-  scene.add(sky);
-
-  // MATAHARI
-  const sun = new THREE.Mesh(
-    new THREE.SphereGeometry(5, 32, 32),
-    new THREE.MeshBasicMaterial({
-      color: 0xfff0a0
-    })
-  );
-
-  sun.position.set(35, 55, -65);
-  scene.add(sun);
-
-  // CAHAYA MATAHARI
-  const sunlight = new THREE.DirectionalLight(
-    0xffedc2,
-    2.2
-  );
-
-  sunlight.position.set(35, 55, -40);
-  sunlight.castShadow = true;
-  sunlight.shadow.mapSize.set(2048, 2048);
-
-  scene.add(sunlight);
-
-  const sunGlow = new THREE.PointLight(
-    0xffd98a,
-    1.5,
-    180
-  );
-
-  sunGlow.position.copy(sun.position);
-  scene.add(sunGlow);
-
-  // AWAN
-  const cloudMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 1
-  });
-
-  function createCloud(x, y, z, scale) {
-    const cloud = new THREE.Group();
-
-    const parts = [
-      [-1.2, 0, 0, 1.2],
-      [0, 0.35, 0, 1.5],
-      [1.2, 0, 0, 1.1],
-      [0.3, -0.2, 0.5, 1.1]
-    ];
-
-    for (const p of parts) {
-      const puff = new THREE.Mesh(
-        new THREE.SphereGeometry(p[3], 16, 12),
-        cloudMaterial
-      );
-
-      puff.position.set(p[0], p[1], p[2]);
-      puff.scale.y = 0.65;
-      cloud.add(puff);
-    }
-
-    cloud.position.set(x, y, z);
-    cloud.scale.setScalar(scale);
-
-    scene.add(cloud);
-  }
-
-  createCloud(-35, 25, -30, 2.5);
-  createCloud(20, 30, -45, 2.2);
-  createCloud(45, 23, 15, 2.8);
-  createCloud(-45, 32, 25, 2.4);
-  createCloud(0, 38, 55, 2.5);
-  createCloud(65, 35, -20, 2.6);
-
-  // CAHAYA LINGKUNGAN
-  const ambient = new THREE.HemisphereLight(
-    0xc9e8ff,
-    0x65704d,
-    1.1
-  );
-
-  scene.add(ambient);
-
-  console.log("Langit HD, awan dan matahari aktif!");
-}
-
-// PASANG KE SETUP THREE.JS
-const previousSkySetup = setupThree;
-
-setupThree = function() {
-  previousSkySetup();
-
-  addBeautifulSky();
-};
-
-// Jika scene sudah dibuat sebelumnya
-addBeautifulSky();
-
-// ========================================
-// UPDATE 4 - ANIMASI MEMANAH RPG
-// ========================================
-
-const oldAnimateKnightBow = animateKnight;
-
-animateKnight = function(c, dt, moving) {
-  if (!c) return;
-
-  oldAnimateKnightBow(c, dt, moving);
-
-  const d = c.userData;
-
-  if (!d.bow || !d.rightArm || !d.leftArm) return;
-
-  const usingBow =
-    c === player &&
-    ["bow", "fireBow", "iceBow"].includes(equippedWeapon);
-
-  if (!usingBow) return;
-
-  // Posisi tangan saat memegang busur
-  if (d.attackAnim > 0) {
-    const progress = 1 - d.attackAnim / .48;
-
-    // Mengangkat busur dan menarik tali
-    if (progress < .25) {
-      const p = progress / .25;
-
-      d.rightArm.rotation.z = -.25 - p * .35;
-      d.leftArm.rotation.z = .35 + p * .25;
-      d.leftArm.rotation.x = -.45 * p;
-
-    } else if (progress < .75) {
-      d.rightArm.rotation.z = -.60;
-      d.leftArm.rotation.z = .60;
-      d.leftArm.rotation.x = -.45;
-
-    } else {
-      const p = (progress - .75) / .25;
-
-      d.rightArm.rotation.z = -.60 * (1 - p);
-      d.leftArm.rotation.z = .60 * (1 - p);
-      d.leftArm.rotation.x = -.45 * (1 - p);
-    }
-
-  } else {
-    d.rightArm.rotation.z = 0;
-    d.leftArm.rotation.z = 0;
-    d.leftArm.rotation.x = 0;
-  }
-};
-
-// ========================================
-// UPDATE POSISI SENJATA
-// ========================================
-
-const oldStartGameBowAnimation = startGame;
-
-startGame = function(mode = "solo") {
-  oldStartGameBowAnimation(mode);
-
-  if (!player) return;
-
-  const usingBow = [
-    "bow",
-    "fireBow",
-    "iceBow"
-  ].includes(equippedWeapon);
-
-  if (player.userData.sword) {
-    player.userData.sword.visible = !usingBow;
-  }
-
-  if (player.userData.bow) {
-    player.userData.bow.visible = usingBow;
-  }
-};
-
-console.log("Animasi memanah RPG aktif!");
-
-// ========================================
-// UPDATE 5 - ANIMASI PEDANG RPG
-// ========================================
-
-const oldTriggerKnightAttackRPG = triggerKnightAttack;
-
-triggerKnightAttack = function(character, type = "side") {
-  if (!character) return;
-
-  oldTriggerKnightAttackRPG(character, type);
-
-  const d = character.userData;
-
-  d.attackType = type;
-  d.attackAnim = .55;
-};
-
-// ========================================
-// ANIMASI POSISI PEDANG
-// ========================================
-
-const oldAnimateKnightSword = animateKnight;
-
-animateKnight = function(c, dt, moving) {
-  if (!c) return;
-
-  oldAnimateKnightSword(c, dt, moving);
-
-  const d = c.userData;
-
-  if (!d.rightArm || !d.sword) return;
-
-  const usingBow =
-    c === player &&
-    ["bow", "fireBow", "iceBow"].includes(equippedWeapon);
-
-  if (usingBow) return;
-
-  // Posisi siap bertarung
-  if (d.attackAnim <= 0 && !d.dead) {
-    d.rightArm.rotation.x = -.12;
-    d.rightArm.rotation.z = -.12;
-  }
-
-  // Animasi tebasan
-  if (d.attackAnim > 0) {
-    const progress = 1 - d.attackAnim / .55;
-
-    if (d.attackType === "side") {
-      d.rightArm.rotation.z =
-        -.12 - Math.sin(progress * Math.PI) * 1.15;
-
-      d.rightArm.rotation.y =
-        Math.sin(progress * Math.PI) * .5;
-
-    } else if (d.attackType === "down") {
-      d.rightArm.rotation.x =
-        -.12 - Math.sin(progress * Math.PI) * 1.2;
-
-    } else if (d.attackType === "up") {
-      d.rightArm.rotation.x =
-        -.12 + Math.sin(progress * Math.PI) * 1.1;
-    }
-  }
-};
-
-// ========================================
-// EFEK CAHAYA TEBASAN PEDANG
-// ========================================
-
-function createSwordSlashEffect(character) {
-  if (!character || !scene) return;
-
-  const slash = new THREE.Mesh(
-    new THREE.TorusGeometry(
-      .75,
-      .035,
-      8,
-      32,
-      Math.PI
-    ),
-    new THREE.MeshBasicMaterial({
-      color: 0x9eeaff,
-      transparent: true,
-      opacity: .9
-    })
-  );
-
-  slash.position.copy(character.position);
-  slash.position.y += 1.6;
-  slash.position.z += 1;
-
-  scene.add(slash);
-
-  let life = .25;
-
-  function animateSlash() {
-    life -= .025;
-
-    slash.scale.multiplyScalar(1.06);
-    slash.material.opacity = Math.max(0, life / .25);
-
-    if (life > 0) {
-      requestAnimationFrame(animateSlash);
-    } else {
-      scene.remove(slash);
-      slash.geometry.dispose();
-      slash.material.dispose();
-    }
-  }
-
-  animateSlash();
-}
-
-const oldPlayerAttackSlash = playerAttack;
-
-playerAttack = function(type = "side") {
-  oldPlayerAttackSlash(type);
-
-  if (player && running) {
-    createSwordSlashEffect(player);
-  }
-};
-
-console.log("Animasi pedang RPG aktif!");
-
-function toggleCameraMode() {
-  cameraMode++;
-
-  if (cameraMode > 3) {
-    cameraMode = 1;
-  }
-
-  const names = {
-    1: "FIRST PERSON",
-    2: "THIRD PERSON",
-    3: "KAMERA JAUH"
-  };
-
-  if ($("message")) {
-    $("message").textContent = "KAMERA: " + names[cameraMode];
-  }
-
-  console.log("Mode kamera:", cameraMode);
-}
-
+console.log("Tombol kamera aktif!");
