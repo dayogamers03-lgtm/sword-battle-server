@@ -114,24 +114,28 @@ if (!renderer) {
 
 };
 
+// ========================================
+// MENU FITUR GAME
+// ========================================
+
 document.getElementById("serverButton").onclick = () => {
-  alert("Daftar server akan dibuat pada tahap multiplayer.");
+  alert("MULTIPLAYER\n\nSistem daftar server sedang disiapkan.");
 };
 
 document.getElementById("friendsButton").onclick = () => {
-  alert("Fitur pertemanan akan dibuat pada tahap berikutnya.");
+  alert("PERTEMANAN\n\nFitur teman sedang disiapkan.");
 };
 
 document.getElementById("shopButton").onclick = () => {
-  alert("Shop akan dibuat pada tahap berikutnya.");
+  alert("SHOP\n\nTempat membeli senjata dan armor.");
 };
 
 document.getElementById("customButton").onclick = () => {
-  alert("Custom karakter akan dibuat pada tahap berikutnya.");
+  alert("CUSTOM KARAKTER\n\nFitur ganti kostum dan aksesori.");
 };
 
 document.getElementById("statsButton").onclick = () => {
-  alert("Statistik pemain akan dibuat pada tahap berikutnya.");
+  alert("STATISTIK\n\nInformasi level, EXP, dan koin.");
 };
 // ========================================
 // TOMBOL PAUSE DAN HOME
