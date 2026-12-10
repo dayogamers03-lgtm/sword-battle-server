@@ -1470,10 +1470,10 @@ function shootArrow() {
   if (!running || gameEnded || attackCooldown>0) return;
 
   attackCooldown = .75;
-  triggerKnightAttack(player,"side");
+  triggerKnightAttack(player,"shoot"); // <-- 1. GANTI dari "side" ke "shoot"
 
   if (gameMode==="multi") {
-    sendMultiplayerAttack("side");
+    sendMultiplayerAttack("shoot"); // <-- 2. GANTI dari "side" ke "shoot"
     $("message").textContent = "🏹 MENEMBAK!";
     return;
   }
@@ -1484,53 +1484,58 @@ function shootArrow() {
     Math.cos(player.rotation.y)
   ).normalize();
 
-  const arrow = new THREE.Group();
+  // <-- 3. BARU: Panah muncul telat dikit, biar tangan sempet narik dulu!
+  setTimeout(() => {
+    if (!running || gameEnded) return;
 
-  let arrowColor = 0xd9d9d9;
-  if (equippedWeapon==="fireBow") arrowColor=0xff4515;
-  if (equippedWeapon==="iceBow") arrowColor=0x55ddff;
+    const arrow = new THREE.Group();
 
-  const material = new THREE.MeshStandardMaterial({
-    color:arrowColor,
-    emissive:arrowColor,
-    emissiveIntensity:.25
-  });
+    let arrowColor = 0xd9d9d9;
+    if (equippedWeapon==="fireBow") arrowColor=0xff4515;
+    if (equippedWeapon==="iceBow") arrowColor=0x55ddff;
 
-  const shaft = new THREE.Mesh(
-    new THREE.CylinderGeometry(.025,.025,.9,8),
-    material
-  );
+    const material = new THREE.MeshStandardMaterial({
+      color:arrowColor,
+      emissive:arrowColor,
+      emissiveIntensity:.25
+    });
 
-  arrow.add(shaft);
+    const shaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(.025,.025,.9,8),
+      material
+    );
 
-  const head = new THREE.Mesh(
-    new THREE.ConeGeometry(.09,.25,8),
-    material
-  );
+    arrow.add(shaft);
 
-  head.position.y=.55;
-  arrow.add(head);
+    const head = new THREE.Mesh(
+      new THREE.ConeGeometry(.09,.25,8),
+      material
+    );
 
-  arrow.position.set(
-    player.position.x+direction.x*.8,
-    player.position.y+1.5,
-    player.position.z+direction.z*.8
-  );
+    head.position.y=.55;
+    arrow.add(head);
 
-  arrow.quaternion.setFromUnitVectors(
-    new THREE.Vector3(0,1,0),
-    direction.clone().normalize()
-  );
+    arrow.position.set(
+      player.position.x+direction.x*.8,
+      player.position.y+1.5,
+      player.position.z+direction.z*.8
+    );
 
-  scene.add(arrow);
+    arrow.quaternion.setFromUnitVectors(
+      new THREE.Vector3(0,1,0),
+      direction.clone().normalize()
+    );
 
-  projectiles.push({
-    mesh:arrow,
-    velocity:direction.multiplyScalar(24),
-    life:2.5,
-    damage:equippedWeapon==="fireBow" ? 30 :
-      equippedWeapon==="iceBow" ? 25 : 22
-  });
+    scene.add(arrow);
+
+    projectiles.push({
+      mesh:arrow,
+      velocity:direction.multiplyScalar(24),
+      life:2.5,
+      damage:equippedWeapon==="fireBow" ? 30 :
+        equippedWeapon==="iceBow" ? 25 : 22
+    });
+  }, 260); // 260ms = pas tangan lagi narik, baru panah lepas!
 }
 
 function updateProjectiles(dt) {
