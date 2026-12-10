@@ -2770,13 +2770,26 @@ startGame = function(mode="solo") {
     applyCharacterAppearance(player,characterAppearance);
   }
 
-  if (enemy) {
-    applyCharacterAppearance(enemy,{
-      bodyColor:"#a52d36",
-      armorColor:"#35151d",
-      accessory:"horns"
-    });
+   if (enemy) {
+  applyCharacterAppearance(enemy,{
+    bodyColor:"#a52d36",
+    armorColor:"#35151d",
+    accessory:"horns"
+  });
+}
+
+if (player && player.userData.sword) {
+  const usingBow = [
+    "bow","fireBow","iceBow"
+  ].includes(equippedWeapon);
+
+  player.userData.sword.visible = !usingBow;
+
+  if (player.userData.bow) {
+    player.userData.bow.visible = usingBow;
   }
+}
+};
 
 // ========================================
 // KIRIM POSISI DAN TAMPILAN KARAKTER
