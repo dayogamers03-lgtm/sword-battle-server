@@ -55,7 +55,18 @@ const menuScreen = document.getElementById("menuScreen");
 const gameScreen = document.getElementById("gameScreen");
 
 loadingScreen.hidden = true;
-usernameScreen.hidden = false;
+
+const savedUsername = localStorage.getItem("chibiUsername");
+
+if (savedUsername) {
+  username = savedUsername;
+  usernameScreen.hidden = true;
+  menuScreen.hidden = false;
+} else {
+  usernameScreen.hidden = false;
+  menuScreen.hidden = true;
+}
+
 
 document.getElementById("startButton").onclick = () => {
   const input = document.getElementById("usernameInput");
@@ -72,62 +83,40 @@ document.getElementById("startButton").onclick = () => {
   }
 
   username = name;
-localStorage.setItem("chibiUsername", username);
-  loadingScreen.hidden = true;
+  localStorage.setItem("chibiUsername", username);
 
-const savedUsername = localStorage.getItem("chibiUsername");
-
-if (savedUsername) {
-  username = savedUsername;
   usernameScreen.hidden = true;
   menuScreen.hidden = false;
-} else {
-  usernameScreen.hidden = false;
-  menuScreen.hidden = true;
-}
 
   console.log("Username:", username);
 };
 
-
+// TOMBOL PLAY
 document.getElementById("playButton").onclick = async () => {
-
   menuScreen.hidden = true;
   gameScreen.hidden = false;
-if (!renderer) {
 
-  initGame();
-
-} else {
-
-  isPaused = false;
-
-  document.getElementById("pauseButton").textContent = "PAUSE";
-
-  clock.start();
-
-  animate();
-
-}
+  if (!renderer) {
+    initGame();
+  } else {
+    isPaused = false;
+    document.getElementById("pauseButton").textContent = "PAUSE";
+    clock.start();
+    animate();
+  }
 
   resizeGame();
 
   try {
-
     const joined = await multiplayer.connect();
 
     if (!joined) {
       alert("Server penuh! Silakan coba server lain.");
     }
-
   } catch (error) {
-
     console.error("Multiplayer error:", error);
-
     alert("Gagal terhubung ke server. Periksa koneksi internet.");
-
   }
-
 };
 
 // ========================================
@@ -604,11 +593,15 @@ function createTrees() {
 // KARAKTER CHIBI
 // ========================================
 
+
 function createChibi(name) {
 
   const character = new THREE.Group();
 
-  character.position.set(0, 0, 0);
+  // Pivot untuk gerakan salto di tengah badan
+  const bodyPivot = new THREE.Group();
+  bodyPivot.position.y = 1.5;
+  character.add(bodyPivot);
 
   const skin = new THREE.MeshStandardMaterial({
     color: 0xffd0a4,
@@ -628,40 +621,40 @@ function createChibi(name) {
     color: 0xffffff
   });
 
-  // Badan
+  // BADAN
   const body = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.48, 0.65, 5, 12),
     clothes
   );
 
-  body.position.y = 1.35;
+  body.position.y = 1.35 - 1.5;
   body.castShadow = true;
+  bodyPivot.add(body);
 
-  character.add(body);
-
-  // Kepala
+  // KEPALA
   const head = new THREE.Mesh(
     new THREE.SphereGeometry(0.7, 24, 24),
     skin
   );
 
-  head.position.y = 2.65;
+  head.position.y = 2.65 - 1.5;
   head.scale.set(1, 1.05, 0.95);
   head.castShadow = true;
+  bodyPivot.add(head);
 
-  character.add(head);
-
-  // Rambut
+  // RAMBUT
   const hair = new THREE.Mesh(
-    new THREE.SphereGeometry(0.72, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.55),
+    new THREE.SphereGeometry(
+      0.72, 20, 16, 0,
+      Math.PI * 2, 0, Math.PI * 0.55
+    ),
     dark
   );
 
-  hair.position.y = 2.92;
+  hair.position.y = 2.92 - 1.5;
+  bodyPivot.add(hair);
 
-  character.add(hair);
-
-  // Mata
+  // MATA
   for (const x of [-0.24, 0.24]) {
 
     const eye = new THREE.Mesh(
@@ -669,22 +662,19 @@ function createChibi(name) {
       dark
     );
 
-    eye.position.set(x, 2.7, 0.63);
-
-    character.add(eye);
+    eye.position.set(x, 2.7 - 1.5, 0.63);
+    bodyPivot.add(eye);
 
     const shine = new THREE.Mesh(
       new THREE.SphereGeometry(0.025, 8, 8),
       white
     );
 
-    shine.position.set(x - 0.02, 2.73, 0.69);
-
-    character.add(shine);
-
+    shine.position.set(x - 0.02, 2.73 - 1.5, 0.69);
+    bodyPivot.add(shine);
   }
 
-  // Tangan
+  // TANGAN
   const leftArm = new THREE.Group();
   const rightArm = new THREE.Group();
 
@@ -696,7 +686,6 @@ function createChibi(name) {
     );
 
     arm.position.y = -0.25;
-
     group.add(arm);
 
     const hand = new THREE.Mesh(
@@ -705,21 +694,19 @@ function createChibi(name) {
     );
 
     hand.position.y = -0.53;
-
     group.add(hand);
-
   }
 
   makeArm(leftArm);
   makeArm(rightArm);
 
-  leftArm.position.set(-0.58, 1.8, 0);
-  rightArm.position.set(0.58, 1.8, 0);
+  leftArm.position.set(-0.58, 1.8 - 1.5, 0);
+  rightArm.position.set(0.58, 1.8 - 1.5, 0);
 
-  character.add(leftArm);
-  character.add(rightArm);
+  bodyPivot.add(leftArm);
+  bodyPivot.add(rightArm);
 
-  // Kaki
+  // KAKI
   const leftLeg = new THREE.Group();
   const rightLeg = new THREE.Group();
 
@@ -731,27 +718,26 @@ function createChibi(name) {
     );
 
     leg.position.y = -0.35;
-
     group.add(leg);
-
   }
 
   makeLeg(leftLeg);
   makeLeg(rightLeg);
 
-  leftLeg.position.set(-0.25, 0.85, 0);
-  rightLeg.position.set(0.25, 0.85, 0);
+  leftLeg.position.set(-0.25, 0.85 - 1.5, 0);
+  rightLeg.position.set(0.25, 0.85 - 1.5, 0);
 
-  character.add(leftLeg);
-  character.add(rightLeg);
+  bodyPivot.add(leftLeg);
+  bodyPivot.add(rightLeg);
 
-  // Data animasi
+  // DATA ANIMASI
+  character.userData.bodyPivot = bodyPivot;
   character.userData.leftArm = leftArm;
   character.userData.rightArm = rightArm;
   character.userData.leftLeg = leftLeg;
   character.userData.rightLeg = rightLeg;
 
-  // Nama pemain
+  // NAMA PEMAIN (TIDAK IKUT BERPUTAR)
   const labelCanvas = document.createElement("canvas");
 
   labelCanvas.width = 512;
@@ -760,13 +746,18 @@ function createChibi(name) {
   const ctx = labelCanvas.getContext("2d");
 
   ctx.fillStyle = "rgba(0,0,0,0.65)";
-  ctx.roundRect(15, 15, 482, 98, 25);
-  ctx.fill();
+
+  if (ctx.roundRect) {
+    ctx.beginPath();
+    ctx.roundRect(15, 15, 482, 98, 25);
+    ctx.fill();
+  } else {
+    ctx.fillRect(15, 15, 482, 98);
+  }
 
   ctx.font = "bold 48px Arial";
   ctx.textAlign = "center";
   ctx.fillStyle = "#ffffff";
-
   ctx.fillText(name, 256, 78);
 
   const texture = new THREE.CanvasTexture(labelCanvas);
@@ -784,8 +775,8 @@ function createChibi(name) {
   character.add(label);
 
   return character;
-
 }
+
 
 // ========================================
 // KONTROL
@@ -1087,6 +1078,7 @@ function updateGame(delta) {
     -Math.sin(cameraYaw)
   );
 
+  
   const movement = new THREE.Vector3();
 
   movement.addScaledVector(right, direction.x);
@@ -1101,17 +1093,19 @@ function updateGame(delta) {
       world.speed * delta
     );
 
-    // Saat mundur, badan tidak diputar ke belakang
+    // Saat mundur, karakter tetap menghadap arah semula
     if (moveY <= 0) {
       player.rotation.y = Math.atan2(
         movement.x,
         movement.z
       );
     }
-  }
 
-  // ANIMASI BERJALAN
-  const t = clock.elapsedTime * 12;
+  } // PENUTUP if movement.length()
+
+
+// ANIMASI BERJALAN
+const t = clock.elapsedTime * 12;
 
   const leftArm = player.userData.leftArm;
   const rightArm = player.userData.rightArm;
@@ -1141,22 +1135,24 @@ function updateGame(delta) {
     player.position.y += velocityY * delta;
     velocityY -= 20 * delta;
 
-    // ANIMASI SALTO
-    if (isSalto) {
+// ANIMASI SALTO DARI TENGAH BADAN
+if (isSalto) {
 
-      saltoProgress += delta / saltoDuration;
+  saltoProgress += delta / saltoDuration;
 
-      player.rotation.x = Math.PI * 2 * Math.min(
-        saltoProgress,
-        1
-      );
+  const bodyPivot = player.userData.bodyPivot;
 
-      if (saltoProgress >= 1) {
-        isSalto = false;
-        saltoProgress = 0;
-        player.rotation.x = 0;
-      }
-    }
+  bodyPivot.rotation.x =
+    Math.PI * 2 * Math.min(saltoProgress, 1);
+
+  if (saltoProgress >= 1) {
+
+    isSalto = false;
+    saltoProgress = 0;
+
+    bodyPivot.rotation.x = 0;
+  }
+}
 
     // MENDARAT
     if (player.position.y <= 0) {
@@ -1169,7 +1165,7 @@ function updateGame(delta) {
       saltoProgress = 0;
       lastJumpPress = 0;
 
-      player.rotation.x = 0;
+player.userData.bodyPivot.rotation.x = 0;
     }
   }
 
