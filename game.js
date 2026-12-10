@@ -116,7 +116,7 @@ function updateProfileUI() {
 
   syncShopWallet();
 }
-
+console.log("KODE LOGIN SUDAH DILEWATI");
 $("authButton").onclick = async () => {
   alert("TOMBOL LOGIN TERDETEKSI");
 
