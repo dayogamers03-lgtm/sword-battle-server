@@ -1,407 +1,502 @@
- 
-const MP = {
-  channel: null,
-  players: {},
-  active: false,
-  playerId: null,
-  lastSend: 0
-};
+
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 
 // ========================================
-// PANEL DAFTAR PLAYER
+// CHIBI KINGDOM PVP
+// MULTIPLAYER SYSTEM
 // ========================================
 
-function createPlayerListPanel() {
-  if (document.getElementById("mpPlayerList")) return;
+export class MultiplayerClient {
 
-  const style = document.createElement("style");
-  style.id = "mpPlayerListStyle";
-  style.textContent = `
-    #mpPlayerList {
-      position: fixed;
-      top: 12px;
-      right: 12px;
-      width: 190px;
-      max-height: 45vh;
-      overflow-y: auto;
-      z-index: 9999;
-      background: rgba(10, 18, 30, 0.92);
-      border: 1px solid rgba(100,180,255,0.5);
-      border-radius: 12px;
-      padding: 10px;
-      color: white;
-      font-family: Arial, sans-serif;
-      box-shadow: 0 4px 15px rgba(0,0,0,0.4);
-      display: none;
-    }
+  constructor(options = {}) {
 
-    #mpPlayerList .mp-title {
-      font-size: 13px;
-      font-weight: bold;
-      margin-bottom: 9px;
-      color: #62c5ff;
-      border-bottom: 1px solid #34465c;
-      padding-bottom: 8px;
-    }
+    this.sb = options.sb;
+    this.username = options.username || "Player";
+    this.roomId = options.roomId || "world-1";
 
-    #mpPlayerList .mp-player {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 5px;
-      padding: 7px 5px;
-      margin-bottom: 4px;
-      background: rgba(255,255,255,0.06);
-      border-radius: 6px;
-      font-size: 12px;
-    }
+    this.maxPlayers = 20;
 
-    #mpPlayerList .mp-name {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      font-weight: bold;
-    }
+    this.level = 1;
+    this.skin = {};
 
-    #mpPlayerList .mp-level {
-      color: #ffd45c;
-      white-space: nowrap;
-      font-size: 11px;
-    }
+    this.channel = null;
+    this.connected = false;
+    this.joined = false;
 
-    #mpPlayerList .mp-me {
-      color: #65e89a;
-    }
-  `;
+    this.remotes = new Map();
+    this.players = new Map();
 
-  document.head.appendChild(style);
+    this.lastSend = 0;
+    this.sendInterval = 50;
 
-  const panel = document.createElement("div");
-  panel.id = "mpPlayerList";
+    this.getState = options.getState || (() => ({}));
 
-  document.body.appendChild(panel);
-}
+    this.createRemotePlayer =
+      options.createRemotePlayer || (() => new THREE.Group());
 
-// ========================================
-// MASUK SERVER UTAMA
-// ========================================
+    this.onPlayersChange =
+      options.onPlayersChange || (() => {});
 
-async function joinMultiplayer() {
-  if (!user || !profile) {
-    alert("Silakan login terlebih dahulu!");
-    return;
+    this.onConnectionChange =
+      options.onConnectionChange || (() => {});
+
+    this.onError =
+      options.onError || console.error;
+
+    this.clientId = this.getClientId();
+
   }
 
-  if (MP.active) return;
+  // ======================================
+  // ID PEMAIN
+  // ======================================
 
-  createPlayerListPanel();
+  getClientId() {
 
-  MP.playerId = user.id;
-  $("roomMessage").textContent = "Menghubungkan ke server...";
+    let id = localStorage.getItem("chibi_player_id");
 
-  MP.channel = sb.channel("sword-battle-main", {
-    config: {
-      presence: { key: user.id },
-      broadcast: { self: false }
-    }
-  });
+    if (!id) {
 
-  MP.channel
-    .on("presence", { event: "sync" }, () => {
-      const state = MP.channel.presenceState();
+      id = crypto.randomUUID
+        ? crypto.randomUUID()
+        : "player-" + Date.now() + "-" + Math.random();
 
-      Object.keys(state).forEach(id => {
-        if (id === MP.playerId) return;
+      localStorage.setItem("chibi_player_id", id);
 
-        const info = state[id][0];
-        if (info) createRemotePlayer(id, info);
-      });
-
-      Object.keys(MP.players).forEach(id => {
-        if (!state[id]) removeRemotePlayer(id);
-      });
-
-      updateMultiplayerPlayers();
-    })
-
-    .on("broadcast", { event: "position" }, ({ payload }) => {
-      if (!payload || payload.id === MP.playerId) return;
-
-      createRemotePlayer(payload.id, payload);
-      updateMultiplayerPlayers();
-    })
-
-    .on("broadcast", { event: "leave" }, ({ payload }) => {
-      if (payload) removeRemotePlayer(payload.id);
-    });
-
-  MP.channel.subscribe(async status => {
-    if (status === "SUBSCRIBED") {
-      MP.active = true;
-
-      await MP.channel.track({
-        id: MP.playerId,
-        username: profile.username || "Player",
-        level: Number(profile.level || profile.lvl || 1),
-        x: 0,
-        y: 0,
-        z: 0,
-        rotation: 0,
-        skin: equippedSkin
-      });
-
-      $("roomMessage").textContent = "Berhasil masuk server!";
-
-      updateMultiplayerPlayers();
     }
 
-    if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-      $("roomMessage").textContent =
-        "Gagal terhubung. Periksa pengaturan Realtime Supabase.";
+    return id;
+
+  }
+
+  // ======================================
+  // MASUK SERVER
+  // ======================================
+
+  async connect() {
+
+    if (!this.sb) {
+      throw new Error("Supabase belum terhubung!");
     }
-  });
-}
 
-// ========================================
-// MEMBUAT KARAKTER PEMAIN LAIN
-// ========================================
+    if (this.joined) return true;
 
-function createRemotePlayer(id, data) {
-  if (!scene || !data) return;
-
-  let remote = MP.players[id];
-
-  if (!remote) {
-    const skin = shopCatalog.find(
-      item => item.id === data.skin && item.type === "skin"
+    this.channel = this.sb.channel(
+      "chibi-room-" + this.roomId,
+      {
+        config: {
+          presence: {
+            key: this.clientId
+          },
+          broadcast: {
+            self: false
+          }
+        }
+      }
     );
 
-    const model = makeKnight(skin ? skin.color : 0x2879db);
+    // Pemain masuk / keluar
+    this.channel.on(
+      "presence",
+      { event: "sync" },
+      () => {
 
-    scene.add(model);
+        this.syncPlayers();
 
-    remote = {
-      model,
-      username: data.username || "Player",
-      level: Number(data.level || 1),
-      target: new THREE.Vector3(
-        Number(data.x) || 0,
-        Number(data.y) || 0,
-        Number(data.z) || 0
-      ),
-      rotation: Number(data.rotation) || 0
-    };
-
-    MP.players[id] = remote;
-  }
-
-  remote.username = data.username || remote.username;
-  remote.level = Number(data.level || remote.level || 1);
-
-  remote.target.set(
-    Number(data.x) || 0,
-    Number(data.y) || 0,
-    Number(data.z) || 0
-  );
-
-  remote.rotation = Number(data.rotation) || 0;
-}
-
-// ========================================
-// HAPUS KARAKTER
-// ========================================
-
-function removeRemotePlayer(id) {
-  const remote = MP.players[id];
-
-  if (remote && remote.model && scene) {
-    scene.remove(remote.model);
-  }
-
-  delete MP.players[id];
-
-  updateMultiplayerPlayers();
-}
-
-// ========================================
-// KIRIM POSISI PEMAIN
-// ========================================
-
-async function sendMultiplayerPosition() {
-  if (!MP.active || !MP.channel || !player || !running) return;
-
-  const now = Date.now();
-  if (now - MP.lastSend < 100) return;
-
-  MP.lastSend = now;
-
-  await MP.channel.send({
-    type: "broadcast",
-    event: "position",
-    payload: {
-      id: MP.playerId,
-      username: profile.username || "Player",
-      level: Number(profile.level || profile.lvl || 1),
-      x: player.position.x,
-      y: player.position.y,
-      z: player.position.z,
-      rotation: player.rotation.y,
-      skin: equippedSkin
-    }
-  });
-}
-
-// ========================================
-// UPDATE POSISI KARAKTER LAIN
-// ========================================
-
-function updateRemotePlayers(dt) {
-  Object.values(MP.players).forEach(remote => {
-    if (!remote.model) return;
-
-    remote.model.position.lerp(
-      remote.target,
-      Math.min(1, dt * 12)
+      }
     );
 
-    remote.model.rotation.y = remote.rotation;
+    // Menerima posisi pemain
+    this.channel.on(
+      "broadcast",
+      { event: "player_state" },
+      ({ payload }) => {
 
-    const moving =
-      remote.model.position.distanceTo(remote.target) > 0.08;
+        this.receivePlayerState(payload);
 
-    animateKnight(remote.model, dt, moving);
-  });
-}
+      }
+    );
 
-// ========================================
-// DAFTAR PLAYER ONLINE
-// ========================================
+    return new Promise((resolve, reject) => {
 
-function updateMultiplayerPlayers() {
-  if (!MP.active || !MP.channel) return;
+      let finished = false;
 
-  createPlayerListPanel();
+      this.channel.subscribe(async status => {
 
-  const panel = document.getElementById("mpPlayerList");
-  if (!panel) return;
+        if (status === "SUBSCRIBED" && !finished) {
 
-  panel.style.display = "block";
+          const count = this.getPlayerCount();
 
-  const state = MP.channel.presenceState();
-  const onlinePlayers = [];
+          if (count >= this.maxPlayers) {
 
-  // Ambil semua pemain dari Presence
-  Object.keys(state).forEach(id => {
-    const info = state[id] && state[id][0];
-    if (!info) return;
+            finished = true;
 
-    onlinePlayers.push({
-      id,
-      username: info.username || "Player",
-      level: Number(info.level || 1)
+            await this.channel.unsubscribe();
+
+            this.onConnectionChange("full");
+
+            resolve(false);
+
+            return;
+
+          }
+
+          const result = await this.channel.track({
+
+            playerId: this.clientId,
+
+            username: this.username,
+
+            level: this.level,
+
+            skin: this.skin,
+
+            joinedAt: new Date().toISOString()
+
+          });
+
+          if (result !== "ok") {
+
+            finished = true;
+
+            this.onError("Gagal mendaftarkan pemain.");
+
+            reject(new Error("Presence tracking gagal"));
+
+            return;
+
+          }
+
+          finished = true;
+
+          this.connected = true;
+          this.joined = true;
+
+          this.onConnectionChange("connected");
+
+          this.syncPlayers();
+
+          resolve(true);
+
+        }
+
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+
+          if (!finished) {
+
+            finished = true;
+
+            this.onConnectionChange("disconnected");
+
+            reject(new Error("Koneksi server gagal: " + status));
+
+          }
+
+        }
+
+      });
+
     });
-  });
 
-  // Pastikan pemain sendiri tetap terlihat
-  if (!onlinePlayers.some(p => p.id === MP.playerId)) {
-    onlinePlayers.push({
-      id: MP.playerId,
-      username: profile.username || "Player",
-      level: Number(profile.level || profile.lvl || 1)
-    });
   }
 
-  // Maksimal 10 pemain
-  const total = Math.min(onlinePlayers.length, 10);
+  // ======================================
+  // JUMLAH PEMAIN
+  // ======================================
 
-  panel.innerHTML = "";
+  getPlayerCount() {
 
-  const title = document.createElement("div");
-  title.className = "mp-title";
-  title.textContent = "PLAYER ONLINE " + total + "/10";
-  panel.appendChild(title);
+    if (!this.channel) return 0;
 
-  onlinePlayers.slice(0, 10).forEach(p => {
-    const item = document.createElement("div");
-    item.className = "mp-player";
+    const state = this.channel.presenceState();
 
-    const name = document.createElement("span");
-    name.className = "mp-name";
+    let count = 0;
 
-    if (p.id === MP.playerId) {
-      name.classList.add("mp-me");
-      name.textContent = p.username + " (Kamu)";
-    } else {
-      name.textContent = p.username;
+    for (const key in state) {
+
+      count += state[key].length;
+
     }
 
-    const level = document.createElement("span");
-    level.className = "mp-level";
-    level.textContent = "Lv. " + p.level;
+    return count;
 
-    item.appendChild(name);
-    item.appendChild(level);
-    panel.appendChild(item);
-  });
+  }
 
-  $("roomMessage").textContent =
-    "SERVER UTAMA • PEMAIN ONLINE: " + total + "/10";
-}
+  // ======================================
+  // SINKRONISASI DAFTAR PEMAIN
+  // ======================================
 
-// ========================================
-// KELUAR SERVER
-// ========================================
+  syncPlayers() {
 
-async function leaveMultiplayer() {
-  if (!MP.channel) return;
+    if (!this.channel) return;
 
-  try {
-    await MP.channel.send({
+    const state = this.channel.presenceState();
+
+    const active = new Map();
+
+    for (const key in state) {
+
+      for (const presence of state[key]) {
+
+        if (presence.playerId === this.clientId) continue;
+
+        active.set(presence.playerId, presence);
+
+        let remote = this.remotes.get(presence.playerId);
+
+        // Buat karakter hanya sekali
+        if (!remote) {
+
+          remote = this.createRemotePlayer(presence);
+
+          if (remote) {
+
+            remote.userData.playerId = presence.playerId;
+
+            remote.userData.username = presence.username;
+
+            remote.userData.targetPosition =
+              new THREE.Vector3(0, 0, 0);
+
+            remote.userData.targetRotation = 0;
+
+            this.remotes.set(
+              presence.playerId,
+              remote
+            );
+
+          }
+
+        }
+
+        if (remote) {
+
+          remote.userData.username = presence.username;
+
+          remote.userData.level = presence.level;
+
+          remote.userData.skin = presence.skin;
+
+        }
+
+      }
+
+    }
+
+    // Hapus hanya pemain yang benar-benar keluar
+    for (const [id, remote] of this.remotes) {
+
+      if (!active.has(id)) {
+
+        if (remote.parent) {
+          remote.parent.remove(remote);
+        }
+
+        this.remotes.delete(id);
+
+      }
+
+    }
+
+    this.players = active;
+
+    this.onPlayersChange([
+      ...active.values()
+    ]);
+
+  }
+
+  // ======================================
+  // MENERIMA POSISI
+  // ======================================
+
+  receivePlayerState(data) {
+
+    if (!data || !data.playerId) return;
+
+    if (data.playerId === this.clientId) return;
+
+    let remote = this.remotes.get(data.playerId);
+
+    if (!remote) {
+
+      remote = this.createRemotePlayer(data);
+
+      if (!remote) return;
+
+      remote.userData.playerId = data.playerId;
+
+      remote.userData.targetPosition =
+        new THREE.Vector3(0, 0, 0);
+
+      remote.userData.targetRotation = 0;
+
+      this.remotes.set(data.playerId, remote);
+
+    }
+
+    const position = data.position;
+
+    if (
+      position &&
+      Number.isFinite(position.x) &&
+      Number.isFinite(position.y) &&
+      Number.isFinite(position.z)
+    ) {
+
+      remote.userData.targetPosition.set(
+        position.x,
+        position.y,
+        position.z
+      );
+
+    }
+
+    if (Number.isFinite(data.rotation)) {
+
+      remote.userData.targetRotation = data.rotation;
+
+    }
+
+    remote.userData.moving = !!data.moving;
+
+    remote.userData.attacking = !!data.attacking;
+
+    remote.userData.level = data.level || 1;
+
+    remote.userData.skin = data.skin || {};
+
+  }
+
+  // ======================================
+  // KIRIM POSISI PEMAIN
+  // ======================================
+
+  sendState() {
+
+    if (!this.connected || !this.channel) return;
+
+    const now = performance.now();
+
+    if (now - this.lastSend < this.sendInterval) return;
+
+    this.lastSend = now;
+
+    const state = this.getState();
+
+    this.channel.send({
+
       type: "broadcast",
-      event: "leave",
-      payload: { id: MP.playerId }
+
+      event: "player_state",
+
+      payload: {
+
+        playerId: this.clientId,
+
+        username: this.username,
+
+        level: this.level,
+
+        skin: this.skin,
+
+        position: state.position || {
+          x: 0,
+          y: 0,
+          z: 0
+        },
+
+        rotation: state.rotation || 0,
+
+        moving: !!state.moving,
+
+        attacking: !!state.attacking
+
+      }
+
     });
 
-    await sb.removeChannel(MP.channel);
-  } catch (e) {
-    console.error(e);
   }
 
-  Object.keys(MP.players).forEach(removeRemotePlayer);
+  // ======================================
+  // ANIMASI PEMAIN LAIN
+  // ======================================
 
-  MP.channel = null;
-  MP.active = false;
-  MP.players = {};
+  updateRemotePlayers(delta) {
 
-  const panel = document.getElementById("mpPlayerList");
-  if (panel) panel.style.display = "none";
+    for (const remote of this.remotes.values()) {
 
-  $("roomMessage").textContent = "";
+      const target = remote.userData.targetPosition;
+
+      if (!target) continue;
+
+      // Interpolasi agar gerakan halus
+      const smooth = 1 - Math.exp(-12 * delta);
+
+      remote.position.lerp(target, smooth);
+
+      const current = remote.rotation.y;
+
+      const targetRotation =
+        remote.userData.targetRotation || 0;
+
+      const difference = Math.atan2(
+        Math.sin(targetRotation - current),
+        Math.cos(targetRotation - current)
+      );
+
+      remote.rotation.y += difference * smooth;
+
+    }
+
+  }
+
+  // ======================================
+  // UPDATE SKIN
+  // ======================================
+
+  updateSkin(skin) {
+
+    this.skin = skin || {};
+
+  }
+
+  updateLevel(level) {
+
+    this.level = level || 1;
+
+  }
+
+  // ======================================
+  // KELUAR SERVER
+  // ======================================
+
+  async disconnect() {
+
+    if (!this.channel) return;
+
+    this.connected = false;
+    this.joined = false;
+
+    await this.channel.untrack();
+
+    await this.channel.unsubscribe();
+
+    this.channel = null;
+
+    for (const remote of this.remotes.values()) {
+
+      if (remote.parent) {
+        remote.parent.remove(remote);
+      }
+
+    }
+
+    this.remotes.clear();
+    this.players.clear();
+
+    this.onConnectionChange("disconnected");
+
+  }
+
 }
-
-// ========================================
-// TOMBOL MULTIPLAYER
-// ========================================
-
-$("multiButton").onclick = async () => {
-  showScreen("multiScreen");
-  await joinMultiplayer();
-};
-
-$("backMulti").onclick = async () => {
-  await leaveMultiplayer();
-  showScreen("menuScreen");
-};
-
-// ========================================
-// UPDATE POSISI BERKALA
-// ========================================
-
-setInterval(() => {
-  if (MP.active && running) {
-    sendMultiplayerPosition();
-  }
-}, 100);
-
-// DIPANGGIL DARI GAME LOOP
-window.updateRemotePlayers = updateRemotePlayers;
