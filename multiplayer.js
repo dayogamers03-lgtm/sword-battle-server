@@ -344,11 +344,21 @@ export class MultiplayerClient {
       Number.isFinite(position.z)
     ) {
 
-      remote.userData.targetPosition.set(
+            remote.userData.targetPosition.set(
         position.x,
         position.y,
         position.z
       );
+
+      if (!remote.userData.hasReceivedPosition) {
+
+        remote.position.copy(
+          remote.userData.targetPosition
+        );
+
+        remote.userData.hasReceivedPosition = true;
+
+      }
 
     }
 
