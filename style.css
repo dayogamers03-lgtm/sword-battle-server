@@ -298,3 +298,40 @@ input::placeholder {
     bottom: 25px;
   }
 }
+/* CHAT DIPINDAHKAN KE ATAS */
+#chatPanel {
+  position: absolute;
+  top: 12px;
+  bottom: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(280px, 48vw);
+  max-height: 150px;
+  z-index: 20;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 12px;
+  padding: 8px;
+}
+
+#chatMessages {
+  max-height: 75px;
+  overflow-y: auto;
+}
+
+/* TOMBOL PAUSE DAN HOME */
+#gameTopButtons {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 30;
+  display: flex;
+  gap: 8px;
+}
+
+#gameTopButtons button {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #263b59;
+  color: white;
+  font-weight: bold;
+}
