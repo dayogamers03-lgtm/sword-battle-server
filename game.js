@@ -5,10 +5,184 @@
 
 let user = null, profile = null;
 let scene, camera, renderer, clock;function shootArrow() {
-  if (!running || gameEnded || attackCooldown>0) return;
+  if (!running || gameEnded || attackCooldown>0) r  
+
+  if (equippedWeapon === "fireBow") arrowColor = 0xff4515;
+  if (equippedWeapon === "iceBow") arrowColor = 0x55ddff;
+
+  const material = new THREE.MeshStandardMaterial({
+    color: arrowColor,
+    emissive: arrowColor,
+    emissiveIntensity: .35,
+    metalness: .45,
+    roughness: .3
+  });
+
+  // Batang anak panah
+  const shaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(.025, .025, 1.05, 8),
+    material
+  );
+
+  arrow.add(shaft);
+
+  // Ujung anak panah
+  const head = new THREE.Mesh(
+    new THREE.ConeGeometry(.075, .24, 8),
+    material
+  );
+
+  head.position.y = .63;
+  arrow.add(head);
+
+  // Bulu ekor anak panah
+  const featherMat = new THREE.MeshStandardMaterial({
+    color: equippedWeapon === "fireBow" ? 0xff6a20 :
+      equippedWeapon === "iceBow" ? 0x55ddff : 0xffffff
+  });
+
+  for (const side of [-1, 1]) {
+    const feather = new THREE.Mesh(
+      new THREE.BoxGeometry(.13, .22, .025),
+      featherMat
+    );
+
+    feather.position.set(side * .055, -.40, 0);
+    feather.rotation.z = side * .35;
+    arrow.add(feather);
+  }
+
+  arrow.position.set(
+    player.position.x + direction.x * .8,
+    player.position.y + 1.5,
+    player.position.z + direction.z * .8
+  );
+
+  arrow.quaternion.setFromUnitVectors(
+    new THREE.Vector3(0, 1, 0),
+    direction
+  );
+
+  scene.add(arrow);
+
+  projectiles.push({
+    mesh: arrow,
+    velocity: direction.multiplyScalar(28),
+    life: 2.5,
+    damage: equippedWeapon === "fireBow" ? 30 :
+      equippedWeapon === "iceBow" ? 25 : 22
+  });
+}eturn;
 
   attackCooldown = .75;
   triggerKnightAttack(player,"side");
+// ========================================
+// MENERIMA POSISI PEMAIN LAIN
+// ========================================
+
+function receivePlayerPosition(p) {
+  if (!p || !p.id || !scene || gameMode!=="multi") return;
+
+  let r = remotePlayers[p.id];
+
+  if (!r) {
+    const mesh = makeKnight(0xa52d36);
+
+    mesh.position.set(
+      Number(p.x) || 0,
+      Number(p.y) || 0,
+      Number(p.z) || 0
+
+    );
+
+    mesh.rotation.y = Number(p.rotation) || 0;
+
+    const labels = attachPlayerLabels(
+      mesh,
+      p.username || "Pemain"
+    );
+
+    scene.add(mesh);
+
+    r = {
+      mesh,
+      tag:labels.nameTag,
+      healthBar:labels.healthBar,
+      username:p.username || "Pemain",
+      slot:p.slot || 0,
+      hp:100,
+      targetX:Number(p.x) || 0,
+      targetY:Number(p.y) || 0,
+      targetZ:Number(p.z) || 0,
+      targetRotation:Number(p.rotation) || 0
+    };
+
+    remotePlayers[p.id] = r;
+  }
+
+  r.targetX = Number(p.x) || 0;
+  r.targetY = Number(p.y) || 0;
+  r.targetZ = Number(p.z) || 0;
+  r.targetRotation = Number(p.rotation) || 0;
+
+  r.hp = Number(p.hp ?? 100);
+
+  setHeadHealthBar(r.healthBar,r.hp);
+
+  r.slot = p.slot || r.slot;
+
+  if (p.username && p.username !== r.username) {
+    r.username = p.username;
+
+    if (r.tag) {
+      r.mesh.remove(r.tag);
+
+      if (r.tag.material.map) {
+        r.tag.material.map.dispose();
+      }
+
+      r.tag.material.dispose();
+    }
+
+    r.tag = makeNameTag(r.username,"#ffffff");
+    r.mesh.add(r.tag);
+  }
+
+  if ($("enemyName")) {
+    $("enemyName").textContent = r.username;
+  }
+}
+
+function removeRemotePlayer(id) {
+  const r = remotePlayers[id];
+  if (!r) return;
+
+  if (scene) scene.remove(r.mesh);
+
+  if (r.tag) {
+    if (r.tag.material.map) r.tag.material.map.dispose();
+    r.tag.material.dispose();
+  }
+
+  if (r.healthBar) {
+    if (r.healthBar.material.map) {
+      r.healthBar.material.map.dispose();
+    }
+
+    r.healthBar.material.dispose();
+  }
+
+  delete remotePlayers[id];
+
+  if (gameMode==="multi") {
+    enemyHP = 100;
+    updateHealth();
+
+    if ($("enemyName")) $("enemyName").textContent = "PEMAIN ONLINE";
+    if ($("message")) $("message").textContent = "Teman keluar dari server.";
+  }
+}
+
 
   if (gameMode==="multi") {
     sendMultiplayerAttack("side");
@@ -24,51 +198,59 @@ let scene, camera, renderer, clock;function shootArrow() {
 
   const arrow = new THREE.Group();
 
-  let arrowColor = 0xd9d9d9;
-  if (equippedWeapon==="fireBow") arrowColor=0xff4515;
-  if (equippedWeapon==="iceBow") arrowColor=0x55ddff;
-
-  const material = new THREE.MeshStandardMaterial({
-    color:arrowColor,
-    emissive:arrowColor,
-    emissiveIntensity:.25
-  });
-
-  const shaft = new THREE.Mesh(
-    new THREE.CylinderGeometry(.025,.025,.9,8),
-    material
+  function createArena(). {
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(110,110),
+    new THREE.MeshStandardMaterial({color:0x45634c})
   );
 
-  arrow.add(shaft);
+  ground.rotation.x = -Math.PI/2;
+  ground.receiveShadow = true;
+  scene.add(ground);
 
-  const head = new THREE.Mesh(
-    new THREE.ConeGeometry(.09,.25,8),
-    material
+  const floor = new THREE.Mesh(
+    new THREE.CircleGeometry(22,64),
+    new THREE.MeshStandardMaterial({color:0x77736b})
   );
 
-  head.position.y=.55;
-  arrow.add(head);
+  floor.rotation.x = -Math.PI/2;
+  floor.position.y = .02;
+  scene.add(floor);
 
-  arrow.position.set(
-    player.position.x+direction.x*.8,
-    player.position.y+1.5,
-    player.position.z+direction.z*.8
-  );
+  scene.add(new THREE.GridHelper(110,55,0x657b68,0x526752));
 
-  arrow.quaternion.setFromUnitVectors(
-    new THREE.Vector3(0,1,0),
-    direction.clone().normalize()
-  );
+  for (let i=0;i<28;i++) {
+    const a = i/28*Math.PI*2;
+    const r = 28+(i%3)*4;
+    const h = 2+Math.random()*4;
+    const tree = new THREE.Group();
 
-  scene.add(arrow);
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(.25,.4,h,7),
+      new THREE.MeshStandardMaterial({color:0x65452c})
+    );
 
-  projectiles.push({
-    mesh:arrow,
-    velocity:direction.multiplyScalar(24),
-    life:2.5,
-    damage:equippedWeapon==="fireBow" ? 30 :
-      equippedWeapon==="iceBow" ? 25 : 22
-  });
+    trunk.position.y = h/2;
+    tree.add(trunk);
+
+    const leaves = new THREE.Mesh(
+      new THREE.ConeGeometry(1.8,4,7),
+      new THREE.MeshStandardMaterial({color:0x28583c})
+    );
+
+    leaves.position.y = h+1.5;
+    tree.add(leaves);
+    tree.position.set(Math.cos(a)*r,0,Math.sin(a)*r);
+    scene.add(tree);
+  }
+
+  scene.add(new THREE.HemisphereLight(0xcce5ff,0x45523b,2));
+
+  const sun = new THREE.DirectionalLight(0xffffff,2);
+  sun.position.set(-12,25,12);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048,2048);
+  scene.add(sun);
 }
 
 function updateProjectiles(dt) {
@@ -119,7 +301,7 @@ let playerHP = 100, enemyHP = 100;
 let attackCooldown = 0, enemyCooldown = 0;
 let jumpVelocity = 0;
 let joystick = { x: 0, y: 0 };
-let arenaLimit = 45;
+let arenaLimit = 230;
 let projectiles = [];
 let gameMode = "solo";
 let remotePlayers = {};
@@ -703,6 +885,85 @@ function makeKnight(color) {
   group.userData.dead = false;
   group.userData.deathTime = 0;
 
+// ========================================
+// UPDATE 8A - BAGIAN CUSTOM SKIN
+// ========================================
+
+// MAHKOTA
+const crown = new THREE.Group();
+
+addPart(
+  crown,
+  new THREE.CylinderGeometry(.30,.38,.16,8),
+  darkMetal,
+  0,0,0
+);
+
+for (let i=0;i<5;i++) {
+  const angle = i/5*Math.PI*2;
+
+  addPart(
+    crown,
+    new THREE.ConeGeometry(.09,.30,5),
+    swordMat,
+    Math.cos(angle)*.25,
+    .20,
+    Math.sin(angle)*.25
+  );
+}
+
+crown.position.set(0,1.30,0);
+body.add(crown);
+
+// TANDUK
+const horns = new THREE.Group();
+
+for (const side of [-1,1]) {
+  const horn = addPart(
+    horns,
+    new THREE.ConeGeometry(.13,.48,8),
+    swordMat,
+    side*.30,.12,0
+  );
+
+  horn.rotation.z = -side*.45;
+}
+
+horns.position.set(0,1.12,0);
+body.add(horns);
+
+// SAYAP
+const wings = new THREE.Group();
+
+for (const side of [-1,1]) {
+  const wing = addPart(
+    wings,
+    new THREE.BoxGeometry(.65,.85,.12),
+    armMat,
+    side*.48,0,0
+  );
+
+  wing.rotation.z = -side*.45;
+}
+
+wings.position.set(0,.25,-.30);
+body.add(wings);
+
+// DATA BAGIAN SKIN
+group.userData.appearanceParts = {
+  bodyMat: bodyMat,
+  armorMat: armMat,
+  crown: crown,
+  horns: horns,
+  wings: wings
+};
+
+group.userData.appearance = {...defaultAppearance};
+
+crown.visible = defaultAppearance.accessory === "crown";
+horns.visible = defaultAppearance.accessory === "horns";
+wings.visible = defaultAppearance.accessory === "wings";
+
   return group;
 }
 
@@ -935,60 +1196,135 @@ function attachPlayerLabels(character,username) {
   return {nameTag,healthBar};
 }
 
+
 // ========================================
-// ARENA
+// UPDATE 7 - MAP SUPER LUAS
 // ========================================
 
 function createArena() {
+  // TANAH UTAMA
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(110,110),
-    new THREE.MeshStandardMaterial({color:0x45634c})
+    new THREE.PlaneGeometry(500,500),
+    new THREE.MeshStandardMaterial({
+      color:0x45634c,
+      roughness:.9
+    })
   );
 
   ground.rotation.x = -Math.PI/2;
   ground.receiveShadow = true;
   scene.add(ground);
 
+  // ARENA TENGAH
   const floor = new THREE.Mesh(
-    new THREE.CircleGeometry(22,64),
-    new THREE.MeshStandardMaterial({color:0x77736b})
+    new THREE.CircleGeometry(35,96),
+    new THREE.MeshStandardMaterial({
+      color:0x77736b,
+      roughness:.8
+    })
   );
 
   floor.rotation.x = -Math.PI/2;
   floor.position.y = .02;
+  floor.receiveShadow = true;
   scene.add(floor);
 
-  scene.add(new THREE.GridHelper(110,55,0x657b68,0x526752));
+  // GRID MAP
+  scene.add(
+    new THREE.GridHelper(
+      500,
+      100,
+      0x657b68,
+      0x526752
+    )
+  );
 
-  for (let i=0;i<28;i++) {
-    const a = i/28*Math.PI*2;
-    const r = 28+(i%3)*4;
-    const h = 2+Math.random()*4;
+  // POHON DI SEKITAR MAP
+  for (let i=0;i<140;i++) {
+    const a = Math.random()*Math.PI*2;
+    const r = 45+Math.random()*190;
+    const h = 3+Math.random()*5;
+
     const tree = new THREE.Group();
 
     const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(.25,.4,h,7),
-      new THREE.MeshStandardMaterial({color:0x65452c})
+      new THREE.CylinderGeometry(.3,.5,h,8),
+      new THREE.MeshStandardMaterial({
+        color:0x65452c
+      })
     );
 
     trunk.position.y = h/2;
+    trunk.castShadow = true;
     tree.add(trunk);
 
     const leaves = new THREE.Mesh(
-      new THREE.ConeGeometry(1.8,4,7),
-      new THREE.MeshStandardMaterial({color:0x28583c})
+      new THREE.ConeGeometry(2.2,5,8),
+      new THREE.MeshStandardMaterial({
+        color:0x28583c
+      })
     );
 
-    leaves.position.y = h+1.5;
+    leaves.position.y = h+2;
+    leaves.castShadow = true;
     tree.add(leaves);
-    tree.position.set(Math.cos(a)*r,0,Math.sin(a)*r);
+
+    tree.position.set(
+      Math.cos(a)*r,
+      0,
+      Math.sin(a)*r
+    );
+
     scene.add(tree);
   }
 
-  scene.add(new THREE.HemisphereLight(0xcce5ff,0x45523b,2));
+  // BATU HIASAN
+  for (let i=0;i<90;i++) {
+    const rock = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(
+        .5+Math.random()*1.5,
+        0
+      ),
+      new THREE.MeshStandardMaterial({
+        color:0x777b78,
+        roughness:1
+      })
+    );
 
-  const sun = new THREE.DirectionalLight(0xffffff,2);
-  sun.position.set(-12,25,12);
+    const a = Math.random()*Math.PI*2;
+    const r = 40+Math.random()*190;
+
+    rock.position.set(
+      Math.cos(a)*r,
+      .5,
+      Math.sin(a)*r
+    );
+
+    rock.rotation.set(
+      Math.random(),
+      Math.random(),
+      Math.random()
+    );
+
+    rock.castShadow = true;
+    scene.add(rock);
+  }
+
+  // CAHAYA
+  scene.add(
+    new THREE.HemisphereLight(
+      0xcce5ff,
+      0x45523b,
+      2
+    )
+  );
+
+  const sun = new THREE.DirectionalLight(
+    0xffffff,
+    2
+  );
+
+  sun.position.set(-40,80,40);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048,2048);
   scene.add(sun);
@@ -1052,7 +1388,9 @@ function startGame(mode="solo") {
 
   const color = selectedSkin ? selectedSkin.color : 0x2879db;
   player = makeKnight(color);
-
+// TERAPKAN SKIN CUSTOM
+loadCharacterAppearance();
+applyCharacterAppearance(player, characterAppearance);
   const usingBow = ["bow","fireBow","iceBow"].includes(equippedWeapon);
 
   player.userData.sword.visible = !usingBow;
@@ -1328,13 +1666,12 @@ async function leaveMultiplayer() {
 
   mpMessage("");
 }
-
 // ========================================
-// MENERIMA POSISI PEMAIN LAIN
+// UPDATE 8C - TERIMA SKIN PEMAIN LAIN
 // ========================================
 
 function receivePlayerPosition(p) {
-  if (!p || !p.id || !scene || gameMode!=="multi") return;
+  if (!p || !p.id || !scene || gameMode !== "multi") return;
 
   let r = remotePlayers[p.id];
 
@@ -1358,15 +1695,15 @@ function receivePlayerPosition(p) {
 
     r = {
       mesh,
-      tag:labels.nameTag,
-      healthBar:labels.healthBar,
-      username:p.username || "Pemain",
-      slot:p.slot || 0,
-      hp:100,
-      targetX:Number(p.x) || 0,
-      targetY:Number(p.y) || 0,
-      targetZ:Number(p.z) || 0,
-      targetRotation:Number(p.rotation) || 0
+      tag: labels.nameTag,
+      healthBar: labels.healthBar,
+      username: p.username || "Pemain",
+      slot: p.slot || 0,
+      hp: 100,
+      targetX: Number(p.x) || 0,
+      targetY: Number(p.y) || 0,
+      targetZ: Number(p.z) || 0,
+      targetRotation: Number(p.rotation) || 0
     };
 
     remotePlayers[p.id] = r;
@@ -1379,9 +1716,14 @@ function receivePlayerPosition(p) {
 
   r.hp = Number(p.hp ?? 100);
 
-  setHeadHealthBar(r.healthBar,r.hp);
+  setHeadHealthBar(r.healthBar, r.hp);
 
   r.slot = p.slot || r.slot;
+
+  // TERAPKAN SKIN DARI PEMAIN LAIN
+  if (p.appearance) {
+    applyCharacterAppearance(r.mesh, p.appearance);
+  }
 
   if (p.username && p.username !== r.username) {
     r.username = p.username;
@@ -1396,7 +1738,7 @@ function receivePlayerPosition(p) {
       r.tag.material.dispose();
     }
 
-    r.tag = makeNameTag(r.username,"#ffffff");
+    r.tag = makeNameTag(r.username, "#ffffff");
     r.mesh.add(r.tag);
   }
 
@@ -1405,54 +1747,36 @@ function receivePlayerPosition(p) {
   }
 }
 
-function removeRemotePlayer(id) {
-  const r = remotePlayers[id];
-  if (!r) return;
+console.log("Skin pemain multiplayer berhasil diterima!");
 
-  if (scene) scene.remove(r.mesh);
-
-  if (r.tag) {
-    if (r.tag.material.map) r.tag.material.map.dispose();
-    r.tag.material.dispose();
-  }
-
-  if (r.healthBar) {
-    if (r.healthBar.material.map) {
-      r.healthBar.material.map.dispose();
-    }
-
-    r.healthBar.material.dispose();
-  }
-
-  delete remotePlayers[id];
-
-  if (gameMode==="multi") {
-    enemyHP = 100;
-    updateHealth();
-
-    if ($("enemyName")) $("enemyName").textContent = "PEMAIN ONLINE";
-    if ($("message")) $("message").textContent = "Teman keluar dari server.";
-  }
-}
+// ========================================
+// UPDATE 8 - KIRIM SKIN CUSTOM MULTIPLAYER
+// ========================================
 
 function sendMyPosition() {
   if (!MP.active || !MP.channel || !player || !running) return;
 
   MP.channel.send({
-    type:"broadcast",
-    event:"position",
-    payload:{
-      id:MP.playerId,
-      username:profile.username,
-      slot:MP.slot,
-      x:player.position.x,
-      y:player.position.y,
-      z:player.position.z,
-      rotation:player.rotation.y,
-      hp:playerHP
+    type: "broadcast",
+    event: "position",
+    payload: {
+      id: MP.playerId,
+      username: profile.username,
+      slot: MP.slot,
+
+      x: player.position.x,
+      y: player.position.y,
+      z: player.position.z,
+
+      rotation: player.rotation.y,
+      hp: playerHP,
+
+      appearance: getCharacterAppearance()
     }
   });
 }
+
+console.log("Skin custom multiplayer aktif!");
 
 // ========================================
 // SERANGAN MULTIPLAYER
@@ -1596,75 +1920,6 @@ function shootArrow() {
 
   const arrow = new THREE.Group();
 
-  let arrowColor = 0xd9d9d9;
-
-  if (equippedWeapon === "fireBow") arrowColor = 0xff4515;
-  if (equippedWeapon === "iceBow") arrowColor = 0x55ddff;
-
-  const material = new THREE.MeshStandardMaterial({
-    color: arrowColor,
-    emissive: arrowColor,
-    emissiveIntensity: .35,
-    metalness: .45,
-    roughness: .3
-  });
-
-  // Batang anak panah
-  const shaft = new THREE.Mesh(
-    new THREE.CylinderGeometry(.025, .025, 1.05, 8),
-    material
-  );
-
-  arrow.add(shaft);
-
-  // Ujung anak panah
-  const head = new THREE.Mesh(
-    new THREE.ConeGeometry(.075, .24, 8),
-    material
-  );
-
-  head.position.y = .63;
-  arrow.add(head);
-
-  // Bulu ekor anak panah
-  const featherMat = new THREE.MeshStandardMaterial({
-    color: equippedWeapon === "fireBow" ? 0xff6a20 :
-      equippedWeapon === "iceBow" ? 0x55ddff : 0xffffff
-  });
-
-  for (const side of [-1, 1]) {
-    const feather = new THREE.Mesh(
-      new THREE.BoxGeometry(.13, .22, .025),
-      featherMat
-    );
-
-    feather.position.set(side * .055, -.40, 0);
-    feather.rotation.z = side * .35;
-    arrow.add(feather);
-  }
-
-  arrow.position.set(
-    player.position.x + direction.x * .8,
-    player.position.y + 1.5,
-    player.position.z + direction.z * .8
-  );
-
-  arrow.quaternion.setFromUnitVectors(
-    new THREE.Vector3(0, 1, 0),
-    direction
-  );
-
-  scene.add(arrow);
-
-  projectiles.push({
-    mesh: arrow,
-    velocity: direction.multiplyScalar(28),
-    life: 2.5,
-    damage: equippedWeapon === "fireBow" ? 30 :
-      equippedWeapon === "iceBow" ? 25 : 22
-  });
-}
-
 function updateProjectiles(dt) {
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i];
@@ -1781,12 +2036,12 @@ function animate() {
 
   renderer.render(scene,camera);
 }
-
+ 
 // ========================================
-// GERAKAN
+// UPDATE GAME DENGAN KAMERA BARU
 // ========================================
 
-function updateGame(dt) {
+updateGame = function(dt) {
   attackCooldown = Math.max(0,attackCooldown-dt);
   enemyCooldown = Math.max(0,enemyCooldown-dt);
 
@@ -1864,6 +2119,120 @@ function updateGame(dt) {
       }
     }
   }
+
+  // MULTIPLAYER
+  if (gameMode==="multi") {
+    syncTimer += dt;
+
+    if (syncTimer>=.05) {
+      syncTimer=0;
+      sendMyPosition();
+    }
+
+    Object.values(remotePlayers).forEach(r => {
+      const smooth = 1-Math.exp(-14*dt);
+
+      const oldX = r.mesh.position.x;
+      const oldZ = r.mesh.position.z;
+
+      r.mesh.position.x +=
+        (r.targetX-r.mesh.position.x)*smooth;
+
+      r.mesh.position.y +=
+        (r.targetY-r.mesh.position.y)*smooth;
+
+      r.mesh.position.z +=
+        (r.targetZ-r.mesh.position.z)*smooth;
+
+      const diff = Math.atan2(
+        Math.sin(r.targetRotation-r.mesh.rotation.y),
+        Math.cos(r.targetRotation-r.mesh.rotation.y)
+      );
+
+      r.mesh.rotation.y += diff*smooth;
+
+      const moving = Math.hypot(
+        r.mesh.position.x-oldX,
+        r.mesh.position.z-oldZ
+      ) > .002;
+
+      animateKnight(r.mesh,dt,moving);
+    });
+  }
+
+  // SISTEM KAMERA 3 MODE
+
+  const forwardX = Math.sin(player.rotation.y);
+  const forwardZ = Math.cos(player.rotation.y);
+
+  let desiredCamera;
+  let lookTarget;
+
+  // MODE 1: ORANG PERTAMA
+  if (cameraMode === 1) {
+    player.visible = false;
+
+    desiredCamera = new THREE.Vector3(
+      player.position.x,
+      player.position.y + 1.65,
+      player.position.z
+    );
+
+    lookTarget = new THREE.Vector3(
+      player.position.x + forwardX * 10,
+      player.position.y + 1.65,
+      player.position.z + forwardZ * 10
+    );
+  }
+
+  // MODE 2: ORANG KETIGA BELAKANG
+  else if (cameraMode === 2) {
+    player.visible = true;
+
+    const distance = 8;
+
+    desiredCamera = new THREE.Vector3(
+      player.position.x - forwardX * distance,
+      player.position.y + 4.2,
+      player.position.z - forwardZ * distance
+    );
+
+    lookTarget = new THREE.Vector3(
+      player.position.x,
+      player.position.y + 1.5,
+      player.position.z
+    );
+  }
+
+  // MODE 3: ORANG KETIGA DEPAN
+  else {
+    player.visible = true;
+
+    const distance = 8;
+
+    desiredCamera = new THREE.Vector3(
+      player.position.x + forwardX * distance,
+      player.position.y + 3.5,
+      player.position.z + forwardZ * distance
+    );
+
+    lookTarget = new THREE.Vector3(
+      player.position.x,
+      player.position.y + 1.5,
+      player.position.z
+    );
+  }
+
+  camera.position.lerp(
+    desiredCamera,
+    1-Math.pow(.001,dt)
+  );
+
+  camera.lookAt(lookTarget);
+};
+
+console.log("Kamera 3 mode seperti Minecraft aktif!");
+
 
   // MULTIPLAYER
   if (gameMode==="multi") {
@@ -3137,26 +3506,87 @@ sendMyPosition = function() {
   });
 };
 
-// ------------------------------
-// TAMPILKAN CUSTOM PEMAIN LAIN
-// ------------------------------
+// ========================================
+// UPDATE 8 - TERIMA SKIN CUSTOM MULTIPLAYER
+// ========================================
 
-const oldReceivePlayerPosition = receivePlayerPosition;
+function receivePlayerPosition(p) {
+  if (!p || !p.id || !scene || gameMode !== "multi") return;
 
-receivePlayerPosition = function(p) {
-  oldReceivePlayerPosition(p);
+  let r = remotePlayers[p.id];
 
-  if (!p || !p.id) return;
+  if (!r) {
+    const mesh = makeKnight(0xa52d36, p.appearance || null);
 
-  const remote = remotePlayers[p.id];
-
-  if (remote && remote.mesh && p.appearance) {
-    applyCharacterAppearance(
-      remote.mesh,
-      p.appearance
+    mesh.position.set(
+      Number(p.x) || 0,
+      Number(p.y) || 0,
+      Number(p.z) || 0
     );
+
+    mesh.rotation.y = Number(p.rotation) || 0;
+
+    const labels = attachPlayerLabels(
+      mesh,
+      p.username || "Pemain"
+    );
+
+    scene.add(mesh);
+
+    r = {
+      mesh,
+      tag: labels.nameTag,
+      healthBar: labels.healthBar,
+      username: p.username || "Pemain",
+      slot: p.slot || 0,
+      hp: 100,
+      targetX: Number(p.x) || 0,
+      targetY: Number(p.y) || 0,
+      targetZ: Number(p.z) || 0,
+      targetRotation: Number(p.rotation) || 0
+    };
+
+    remotePlayers[p.id] = r;
   }
-};
+
+  r.targetX = Number(p.x) || 0;
+  r.targetY = Number(p.y) || 0;
+  r.targetZ = Number(p.z) || 0;
+  r.targetRotation = Number(p.rotation) || 0;
+
+  r.hp = Number(p.hp ?? 100);
+
+  setHeadHealthBar(r.healthBar, r.hp);
+
+  r.slot = p.slot || r.slot;
+
+  // PERBARUI SKIN CUSTOM PEMAIN
+  if (p.appearance) {
+    applyCharacterAppearance(r.mesh, p.appearance);
+  }
+
+  if (p.username && p.username !== r.username) {
+    r.username = p.username;
+
+    if (r.tag) {
+      r.mesh.remove(r.tag);
+
+      if (r.tag.material.map) {
+        r.tag.material.map.dispose();
+      }
+
+      r.tag.material.dispose();
+    }
+
+    r.tag = makeNameTag(r.username, "#ffffff");
+    r.mesh.add(r.tag);
+  }
+
+  if ($("enemyName")) {
+    $("enemyName").textContent = r.username;
+  }
+}
+
 
 // ------------------------------
 // PERBAIKAN LABEL DI ATAS KEPALA
@@ -3644,3 +4074,4 @@ const cameraModeNames = [
 })();
 
 console.log("Tombol kamera aktif!");
+
