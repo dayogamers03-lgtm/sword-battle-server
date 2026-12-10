@@ -4,7 +4,115 @@
 // ========================================
 
 let user = null, profile = null;
-let scene, camera, renderer, clock;
+let scene, camera, renderer, clock;function shootArrow() {
+  if (!running || gameEnded || attackCooldown>0) return;
+
+  attackCooldown = .75;
+  triggerKnightAttack(player,"side");
+
+  if (gameMode==="multi") {
+    sendMultiplayerAttack("side");
+    $("message").textContent = "🏹 MENEMBAK!";
+    return;
+  }
+
+  const direction = new THREE.Vector3(
+    Math.sin(player.rotation.y),
+    0,
+    Math.cos(player.rotation.y)
+  ).normalize();
+
+  const arrow = new THREE.Group();
+
+  let arrowColor = 0xd9d9d9;
+  if (equippedWeapon==="fireBow") arrowColor=0xff4515;
+  if (equippedWeapon==="iceBow") arrowColor=0x55ddff;
+
+  const material = new THREE.MeshStandardMaterial({
+    color:arrowColor,
+    emissive:arrowColor,
+    emissiveIntensity:.25
+  });
+
+  const shaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(.025,.025,.9,8),
+    material
+  );
+
+  arrow.add(shaft);
+
+  const head = new THREE.Mesh(
+    new THREE.ConeGeometry(.09,.25,8),
+    material
+  );
+
+  head.position.y=.55;
+  arrow.add(head);
+
+  arrow.position.set(
+    player.position.x+direction.x*.8,
+    player.position.y+1.5,
+    player.position.z+direction.z*.8
+  );
+
+  arrow.quaternion.setFromUnitVectors(
+    new THREE.Vector3(0,1,0),
+    direction.clone().normalize()
+  );
+
+  scene.add(arrow);
+
+  projectiles.push({
+    mesh:arrow,
+    velocity:direction.multiplyScalar(24),
+    life:2.5,
+    damage:equippedWeapon==="fireBow" ? 30 :
+      equippedWeapon==="iceBow" ? 25 : 22
+  });
+}
+
+function updateProjectiles(dt) {
+  if (!enemy) return;
+
+  for (let i=projectiles.length-1;i>=0;i--) {
+    const p = projectiles[i];
+
+    p.mesh.position.x += p.velocity.x*dt;
+    p.mesh.position.y += p.velocity.y*dt;
+    p.mesh.position.z += p.velocity.z*dt;
+    p.life -= dt;
+
+    const dx = p.mesh.position.x-enemy.position.x;
+    const dz = p.mesh.position.z-enemy.position.z;
+
+    if (Math.hypot(dx,dz)<1.15 && p.mesh.position.y<3.2) {
+      enemyHP -= p.damage;
+      enemy.userData.hitAnim = .2;
+      updateHealth();
+
+      scene.remove(p.mesh);
+      projectiles.splice(i,1);
+
+      if (enemyHP<=0) {
+        enemyHP=0;
+        enemy.userData.dead=true;
+        winGame();
+      }
+
+      continue;
+    }
+
+    if (
+      p.life<=0 ||
+      Math.abs(p.mesh.position.x)>arenaLimit ||
+      Math.abs(p.mesh.position.z)>arenaLimit
+    ) {
+      scene.remove(p.mesh);
+      projectiles.splice(i,1);
+    }
+  }
+}
+
 let player, enemy;
 let running = false, gameEnded = false;
 let playerHP = 100, enemyHP = 100;
@@ -1466,13 +1574,15 @@ function playerAttack() {
 // PANAH
 // ========================================
 
+
 function shootArrow() {
-  if (!running || gameEnded || attackCooldown>0) return;
+  if (!running || gameEnded || attackCooldown > 0) return;
 
   attackCooldown = .75;
-  triggerKnightAttack(player,"side");
 
-  if (gameMode==="multi") {
+  triggerKnightAttack(player, "side");
+
+  if (gameMode === "multi") {
     sendMultiplayerAttack("side");
     $("message").textContent = "🏹 MENEMBAK!";
     return;
@@ -1487,90 +1597,118 @@ function shootArrow() {
   const arrow = new THREE.Group();
 
   let arrowColor = 0xd9d9d9;
-  if (equippedWeapon==="fireBow") arrowColor=0xff4515;
-  if (equippedWeapon==="iceBow") arrowColor=0x55ddff;
+
+  if (equippedWeapon === "fireBow") arrowColor = 0xff4515;
+  if (equippedWeapon === "iceBow") arrowColor = 0x55ddff;
 
   const material = new THREE.MeshStandardMaterial({
-    color:arrowColor,
-    emissive:arrowColor,
-    emissiveIntensity:.25
+    color: arrowColor,
+    emissive: arrowColor,
+    emissiveIntensity: .35,
+    metalness: .45,
+    roughness: .3
   });
 
+  // Batang anak panah
   const shaft = new THREE.Mesh(
-    new THREE.CylinderGeometry(.025,.025,.9,8),
+    new THREE.CylinderGeometry(.025, .025, 1.05, 8),
     material
   );
 
   arrow.add(shaft);
 
+  // Ujung anak panah
   const head = new THREE.Mesh(
-    new THREE.ConeGeometry(.09,.25,8),
+    new THREE.ConeGeometry(.075, .24, 8),
     material
   );
 
-  head.position.y=.55;
+  head.position.y = .63;
   arrow.add(head);
 
+  // Bulu ekor anak panah
+  const featherMat = new THREE.MeshStandardMaterial({
+    color: equippedWeapon === "fireBow" ? 0xff6a20 :
+      equippedWeapon === "iceBow" ? 0x55ddff : 0xffffff
+  });
+
+  for (const side of [-1, 1]) {
+    const feather = new THREE.Mesh(
+      new THREE.BoxGeometry(.13, .22, .025),
+      featherMat
+    );
+
+    feather.position.set(side * .055, -.40, 0);
+    feather.rotation.z = side * .35;
+    arrow.add(feather);
+  }
+
   arrow.position.set(
-    player.position.x+direction.x*.8,
-    player.position.y+1.5,
-    player.position.z+direction.z*.8
+    player.position.x + direction.x * .8,
+    player.position.y + 1.5,
+    player.position.z + direction.z * .8
   );
 
   arrow.quaternion.setFromUnitVectors(
-    new THREE.Vector3(0,1,0),
-    direction.clone().normalize()
+    new THREE.Vector3(0, 1, 0),
+    direction
   );
 
   scene.add(arrow);
 
   projectiles.push({
-    mesh:arrow,
-    velocity:direction.multiplyScalar(24),
-    life:2.5,
-    damage:equippedWeapon==="fireBow" ? 30 :
-      equippedWeapon==="iceBow" ? 25 : 22
+    mesh: arrow,
+    velocity: direction.multiplyScalar(28),
+    life: 2.5,
+    damage: equippedWeapon === "fireBow" ? 30 :
+      equippedWeapon === "iceBow" ? 25 : 22
   });
 }
 
 function updateProjectiles(dt) {
-  if (!enemy) return;
-
-  for (let i=projectiles.length-1;i>=0;i--) {
+  for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i];
 
-    p.mesh.position.x += p.velocity.x*dt;
-    p.mesh.position.y += p.velocity.y*dt;
-    p.mesh.position.z += p.velocity.z*dt;
+    p.mesh.position.x += p.velocity.x * dt;
+    p.mesh.position.y += p.velocity.y * dt;
+    p.mesh.position.z += p.velocity.z * dt;
+
     p.life -= dt;
 
-    const dx = p.mesh.position.x-enemy.position.x;
-    const dz = p.mesh.position.z-enemy.position.z;
+    // Periksa tabrakan jika ada musuh solo
+    if (enemy) {
+      const dx = p.mesh.position.x - enemy.position.x;
+      const dz = p.mesh.position.z - enemy.position.z;
 
-    if (Math.hypot(dx,dz)<1.15 && p.mesh.position.y<3.2) {
-      enemyHP -= p.damage;
-      enemy.userData.hitAnim = .2;
-      updateHealth();
+      if (
+        Math.hypot(dx, dz) < 1.15 &&
+        p.mesh.position.y < 3.2
+      ) {
+        enemyHP -= p.damage;
+        enemy.userData.hitAnim = .2;
+        updateHealth();
 
-      scene.remove(p.mesh);
-      projectiles.splice(i,1);
+        scene.remove(p.mesh);
+        projectiles.splice(i, 1);
 
-      if (enemyHP<=0) {
-        enemyHP=0;
-        enemy.userData.dead=true;
-        winGame();
+        if (enemyHP <= 0) {
+          enemyHP = 0;
+          enemy.userData.dead = true;
+          winGame();
+        }
+
+        continue;
       }
-
-      continue;
     }
 
+    // Hapus anak panah jika sudah jauh atau waktunya habis
     if (
-      p.life<=0 ||
-      Math.abs(p.mesh.position.x)>arenaLimit ||
-      Math.abs(p.mesh.position.z)>arenaLimit
+      p.life <= 0 ||
+      Math.abs(p.mesh.position.x) > arenaLimit ||
+      Math.abs(p.mesh.position.z) > arenaLimit
     ) {
       scene.remove(p.mesh);
-      projectiles.splice(i,1);
+      projectiles.splice(i, 1);
     }
   }
 }
@@ -3223,3 +3361,210 @@ setupThree = function() {
 
 // Jika scene sudah dibuat sebelumnya
 addBeautifulSky();
+
+// ========================================
+// UPDATE 4 - ANIMASI MEMANAH RPG
+// ========================================
+
+const oldAnimateKnightBow = animateKnight;
+
+animateKnight = function(c, dt, moving) {
+  if (!c) return;
+
+  oldAnimateKnightBow(c, dt, moving);
+
+  const d = c.userData;
+
+  if (!d.bow || !d.rightArm || !d.leftArm) return;
+
+  const usingBow =
+    c === player &&
+    ["bow", "fireBow", "iceBow"].includes(equippedWeapon);
+
+  if (!usingBow) return;
+
+  // Posisi tangan saat memegang busur
+  if (d.attackAnim > 0) {
+    const progress = 1 - d.attackAnim / .48;
+
+    // Mengangkat busur dan menarik tali
+    if (progress < .25) {
+      const p = progress / .25;
+
+      d.rightArm.rotation.z = -.25 - p * .35;
+      d.leftArm.rotation.z = .35 + p * .25;
+      d.leftArm.rotation.x = -.45 * p;
+
+    } else if (progress < .75) {
+      d.rightArm.rotation.z = -.60;
+      d.leftArm.rotation.z = .60;
+      d.leftArm.rotation.x = -.45;
+
+    } else {
+      const p = (progress - .75) / .25;
+
+      d.rightArm.rotation.z = -.60 * (1 - p);
+      d.leftArm.rotation.z = .60 * (1 - p);
+      d.leftArm.rotation.x = -.45 * (1 - p);
+    }
+
+  } else {
+    d.rightArm.rotation.z = 0;
+    d.leftArm.rotation.z = 0;
+    d.leftArm.rotation.x = 0;
+  }
+};
+
+// ========================================
+// UPDATE POSISI SENJATA
+// ========================================
+
+const oldStartGameBowAnimation = startGame;
+
+startGame = function(mode = "solo") {
+  oldStartGameBowAnimation(mode);
+
+  if (!player) return;
+
+  const usingBow = [
+    "bow",
+    "fireBow",
+    "iceBow"
+  ].includes(equippedWeapon);
+
+  if (player.userData.sword) {
+    player.userData.sword.visible = !usingBow;
+  }
+
+  if (player.userData.bow) {
+    player.userData.bow.visible = usingBow;
+  }
+};
+
+console.log("Animasi memanah RPG aktif!");
+
+// ========================================
+// UPDATE 5 - ANIMASI PEDANG RPG
+// ========================================
+
+const oldTriggerKnightAttackRPG = triggerKnightAttack;
+
+triggerKnightAttack = function(character, type = "side") {
+  if (!character) return;
+
+  oldTriggerKnightAttackRPG(character, type);
+
+  const d = character.userData;
+
+  d.attackType = type;
+  d.attackAnim = .55;
+};
+
+// ========================================
+// ANIMASI POSISI PEDANG
+// ========================================
+
+const oldAnimateKnightSword = animateKnight;
+
+animateKnight = function(c, dt, moving) {
+  if (!c) return;
+
+  oldAnimateKnightSword(c, dt, moving);
+
+  const d = c.userData;
+
+  if (!d.rightArm || !d.sword) return;
+
+  const usingBow =
+    c === player &&
+    ["bow", "fireBow", "iceBow"].includes(equippedWeapon);
+
+  if (usingBow) return;
+
+  // Posisi siap bertarung
+  if (d.attackAnim <= 0 && !d.dead) {
+    d.rightArm.rotation.x = -.12;
+    d.rightArm.rotation.z = -.12;
+  }
+
+  // Animasi tebasan
+  if (d.attackAnim > 0) {
+    const progress = 1 - d.attackAnim / .55;
+
+    if (d.attackType === "side") {
+      d.rightArm.rotation.z =
+        -.12 - Math.sin(progress * Math.PI) * 1.15;
+
+      d.rightArm.rotation.y =
+        Math.sin(progress * Math.PI) * .5;
+
+    } else if (d.attackType === "down") {
+      d.rightArm.rotation.x =
+        -.12 - Math.sin(progress * Math.PI) * 1.2;
+
+    } else if (d.attackType === "up") {
+      d.rightArm.rotation.x =
+        -.12 + Math.sin(progress * Math.PI) * 1.1;
+    }
+  }
+};
+
+// ========================================
+// EFEK CAHAYA TEBASAN PEDANG
+// ========================================
+
+function createSwordSlashEffect(character) {
+  if (!character || !scene) return;
+
+  const slash = new THREE.Mesh(
+    new THREE.TorusGeometry(
+      .75,
+      .035,
+      8,
+      32,
+      Math.PI
+    ),
+    new THREE.MeshBasicMaterial({
+      color: 0x9eeaff,
+      transparent: true,
+      opacity: .9
+    })
+  );
+
+  slash.position.copy(character.position);
+  slash.position.y += 1.6;
+  slash.position.z += 1;
+
+  scene.add(slash);
+
+  let life = .25;
+
+  function animateSlash() {
+    life -= .025;
+
+    slash.scale.multiplyScalar(1.06);
+    slash.material.opacity = Math.max(0, life / .25);
+
+    if (life > 0) {
+      requestAnimationFrame(animateSlash);
+    } else {
+      scene.remove(slash);
+      slash.geometry.dispose();
+      slash.material.dispose();
+    }
+  }
+
+  animateSlash();
+}
+
+const oldPlayerAttackSlash = playerAttack;
+
+playerAttack = function(type = "side") {
+  oldPlayerAttackSlash(type);
+
+  if (player && running) {
+    createSwordSlashEffect(player);
+  }
+};
+
+console.log("Animasi pedang RPG aktif!");
