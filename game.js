@@ -18,7 +18,14 @@ let scene, camera, renderer, clock;function shootArrow() {
 
   const direction = new THREE.Vector3(
     Math.sin(player.rotation.y),
-    0,
+    0,camera.position.lerp(desiredCamera,1-Math.pow(.001,dt));
+
+  camera.lookAt(
+    player.position.x,
+    player.position.y+1.5,
+    player.position.z
+  );
+}
     Math.cos(player.rotation.y)
   ).normalize();
 
@@ -114,6 +121,11 @@ function updateProjectiles(dt) {
 }
 
 let player, enemy;
+// ========================================
+// UPDATE 6 - MODE KAMERA
+// ========================================
+
+let cameraMode = 2;
 let running = false, gameEnded = false;
 let playerHP = 100, enemyHP = 100;
 let attackCooldown = 0, enemyCooldown = 0;
@@ -1917,14 +1929,67 @@ function updateGame(dt) {
     player.position.z+behindZ*cameraDistance
   );
 
-  camera.position.lerp(desiredCamera,1-Math.pow(.001,dt));
+  
+  // ========================================
+  // UPDATE 6C - 3 MODE KAMERA
+  // ========================================
 
-  camera.lookAt(
-    player.position.x,
-    player.position.y+1.5,
-    player.position.z
-  );
+  if (cameraMode === 1) {
+    // FIRST PERSON
+    player.visible = false;
+
+    const desiredCamera = new THREE.Vector3(
+      player.position.x,
+      player.position.y + 1.55,
+      player.position.z
+    );
+
+    camera.position.lerp(desiredCamera,1-Math.pow(.001,dt));
+
+    camera.lookAt(
+      player.position.x + Math.sin(player.rotation.y)*5,
+      player.position.y + 1.45,
+      player.position.z + Math.cos(player.rotation.y)*5
+    );
+
+  } else if (cameraMode === 2) {
+    // THIRD PERSON
+    player.visible = true;
+
+    const desiredCamera = new THREE.Vector3(
+      player.position.x - Math.sin(player.rotation.y)*8,
+      player.position.y + 4.2,
+      player.position.z - Math.cos(player.rotation.y)*8
+    );
+
+    camera.position.lerp(desiredCamera,1-Math.pow(.001,dt));
+
+    camera.lookAt(
+      player.position.x,
+      player.position.y + 1.5,
+      player.position.z
+    );
+
+  } else {
+    // KAMERA JAUH
+    player.visible = true;
+
+    const desiredCamera = new THREE.Vector3(
+      player.position.x - Math.sin(player.rotation.y)*14,
+      player.position.y + 7.5,
+      player.position.z - Math.cos(player.rotation.y)*14
+    );
+
+    camera.position.lerp(desiredCamera,1-Math.pow(.001,dt));
+
+    camera.lookAt(
+      player.position.x,
+      player.position.y + 1,
+      player.position.z
+    );
+  }
 }
+
 
 // ========================================
 // TOMBOL
@@ -1965,6 +2030,11 @@ $("jumpButton").addEventListener("pointerdown",e => {
   if (running && player && player.position.y<=0) {
     jumpVelocity=8;
   }
+});
+
+$("cameraButton").addEventListener("pointerdown",e => {
+  e.preventDefault();
+  toggleCameraMode();
 });
 
 // ========================================
@@ -3568,3 +3638,24 @@ playerAttack = function(type = "side") {
 };
 
 console.log("Animasi pedang RPG aktif!");
+
+function toggleCameraMode() {
+  cameraMode++;
+
+  if (cameraMode > 3) {
+    cameraMode = 1;
+  }
+
+  const names = {
+    1: "FIRST PERSON",
+    2: "THIRD PERSON",
+    3: "KAMERA JAUH"
+  };
+
+  if ($("message")) {
+    $("message").textContent = "KAMERA: " + names[cameraMode];
+  }
+
+  console.log("Mode kamera:", cameraMode);
+}
+
