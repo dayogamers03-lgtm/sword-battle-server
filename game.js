@@ -120,7 +120,6 @@ $("authButton").onclick = async () => {
   alert("TOMBOL LOGIN TERDETEKSI");
 
   const username = $("username").value.trim();
-  const username = $("username").value.trim();
   const gender = $("gender").value;
 
   if (!/^[a-zA-Z0-9_]{3,18}$/.test(username)) {
