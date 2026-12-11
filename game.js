@@ -2,9 +2,9 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 import { sb } from "./config.js";
 import { MultiplayerClient } from "./multiplayer.js";
+
 // ========================================
-// CHIBI KINGDOM PVP
-// GAME ENGINE
+// CHIBI KINGDOM PVP - GAME ENGINE
 // ========================================
 
 console.log("CHIBI KINGDOM PVP STARTED");
@@ -13,11 +13,8 @@ console.log("CHIBI KINGDOM PVP STARTED");
 // VARIABEL UTAMA
 // ========================================
 
-let scene;
-let camera;
-let renderer;
-let player;
-let animationId;
+let scene, camera, renderer, player;
+let animationId = null;
 let multiplayer = null;
 let username = "Player";
 
@@ -36,9 +33,9 @@ let saltoProgress = 0;
 
 const jumpDoubleTapTime = 350;
 const saltoDuration = 0.55;
+
 let isPaused = false;
-let lastTime = 0;
-let clock = new THREE.Clock();
+const clock = new THREE.Clock();
 
 const world = {
   size: 1000,
@@ -53,6 +50,7 @@ const defaultCustomization = {
   body: "#2879d8",
   hands: "#ffd0a4",
   feet: "#252b39",
+
   accessories: {
     wings: "none",
     armor: "none",
@@ -60,6 +58,7 @@ const defaultCustomization = {
     mask: "none",
     hat: "none"
   },
+
   accessoryColors: {
     wings: "#e8f4ff",
     armor: "#d5d9e0",
@@ -69,9 +68,45 @@ const defaultCustomization = {
   }
 };
 
-let customization = JSON.parse(
-  localStorage.getItem("chibiCustomization") || "null"
-) || JSON.parse(JSON.stringify(defaultCustomization));
+function cloneDefaults() {
+  return JSON.parse(JSON.stringify(defaultCustomization));
+}
+
+function normalizeCustomization(data) {
+  const result = cloneDefaults();
+
+  if (!data || typeof data !== "object") {
+    return result;
+  }
+
+  if (typeof data.body === "string") result.body = data.body;
+  if (typeof data.hands === "string") result.hands = data.hands;
+  if (typeof data.feet === "string") result.feet = data.feet;
+
+  if (data.accessories && typeof data.accessories === "object") {
+    for (const key of Object.keys(result.accessories)) {
+      if (typeof data.accessories[key] === "string") {
+        result.accessories[key] = data.accessories[key];
+      }
+    }
+  }
+
+  if (data.accessoryColors && typeof data.accessoryColors === "object") {
+    for (const key of Object.keys(result.accessoryColors)) {
+      if (typeof data.accessoryColors[key] === "string") {
+        result.accessoryColors[key] = data.accessoryColors[key];
+      }
+    }
+  }
+
+  return result;
+}
+
+let customization = normalizeCustomization(
+  JSON.parse(localStorage.getItem("chibiCustomization") || "null")
+);
+
+let customSavedSnapshot = JSON.parse(JSON.stringify(customization));
 
 let previewScene = null;
 let previewCamera = null;
@@ -101,7 +136,6 @@ if (savedUsername) {
   menuScreen.hidden = true;
 }
 
-
 document.getElementById("startButton").onclick = () => {
   const input = document.getElementById("usernameInput");
   const name = input.value.trim();
@@ -125,18 +159,27 @@ document.getElementById("startButton").onclick = () => {
   console.log("Username:", username);
 };
 
-// TOMBOL PLAY
-document.getElementById("playButton").onclick = async () => {
+// ========================================
+// MULAI GAME
+// ========================================
+
+async function enterGame(returnToFeature = false) {
   menuScreen.hidden = true;
+
+  if (returnToFeature) {
+    document.getElementById("featureScreen").hidden = true;
+  }
+
   gameScreen.hidden = false;
 
   if (!renderer) {
     initGame();
   } else {
     isPaused = false;
-    document.getElementById("pauseButton").textContent = "PAUSE";
+    document.getElementById("pauseMenu").hidden = true;
+    document.getElementById("pauseButton").textContent = "Ⅱ PAUSE";
     clock.start();
-    animate();
+    startGameLoop();
   }
 
   resizeGame();
@@ -145,22 +188,41 @@ document.getElementById("playButton").onclick = async () => {
     const joined = await multiplayer.connect();
 
     if (!joined) {
-      alert("Server penuh! Silakan coba server lain.");
+      alert("Server penuh! Maksimal 20 pemain.");
+
+      if (returnToFeature) {
+        gameScreen.hidden = true;
+        document.getElementById("featureScreen").hidden = false;
+      } else {
+        gameScreen.hidden = true;
+        menuScreen.hidden = false;
+      }
     }
   } catch (error) {
     console.error("Multiplayer error:", error);
     alert("Gagal terhubung ke server. Periksa koneksi internet.");
+
+    gameScreen.hidden = true;
+
+    if (returnToFeature) {
+      document.getElementById("featureScreen").hidden = false;
+    } else {
+      menuScreen.hidden = false;
+    }
   }
+}
+
+document.getElementById("playButton").onclick = () => {
+  enterGame(false);
 };
 
 // ========================================
-// SISTEM AKSESORI KARAKTER
+// AKSESORI KARAKTER
 // ========================================
 
 function addAccessory(character, type, model, color) {
-
   const root = character.userData.accessoryRoot;
-  if (!root) return;
+  if (!root || model === "none") return;
 
   const group = new THREE.Group();
 
@@ -170,195 +232,401 @@ function addAccessory(character, type, model, color) {
     metalness: type === "armor" ? 0.45 : 0.1
   });
 
-  const addMesh = (geometry, x, y, z, sx = 1, sy = 1, sz = 1) => {
-    const mesh = new THREE.Mesh(geometry, material);
+  const darkMaterial = new THREE.MeshStandardMaterial({
+    color: 0x20202a,
+    roughness: 0.8
+  });
+
+  const goldMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffd34e,
+    metalness: 0.65,
+    roughness: 0.3
+  });
+
+  const addMesh = (geometry, mat, x, y, z, sx = 1, sy = 1, sz = 1) => {
+    const mesh = new THREE.Mesh(geometry, mat);
     mesh.position.set(x, y, z);
     mesh.scale.set(sx, sy, sz);
     mesh.castShadow = true;
+    mesh.receiveShadow = true;
     group.add(mesh);
     return mesh;
   };
 
-  if (model === "none") return;
-
+  // ----------------------------------------
   // SAYAP
+  // ----------------------------------------
+
   if (type === "wings") {
+    for (const side of [-1, 1]) {
+      const wing = new THREE.Group();
+      wing.position.set(side * 0.48, 0.05, -0.28);
+      wing.rotation.z = side * -0.25;
 
-    const wingColor = material;
-
-    if (model === "angel" || model === "dragon" || model === "demon") {
-
-      for (const side of [-1, 1]) {
-
-        const wing = new THREE.Group();
-        wing.position.set(side * 0.48, 0.35, -0.35);
-        wing.rotation.z = side * -0.35;
-
-        const base = new THREE.Mesh(
-          new THREE.SphereGeometry(0.35, 12, 12),
-          wingColor
+      if (model === "angel") {
+        addMesh(
+          new THREE.SphereGeometry(0.3, 12, 12),
+          material,
+          side * 0.48, 0.05, -0.28,
+          1, 1.2, 0.3
         );
 
-        base.scale.set(1.1, 1.5, 0.25);
-        wing.add(base);
-
-        for (let i = 0; i < 4; i++) {
-          const feather = new THREE.Mesh(
-            new THREE.ConeGeometry(0.17, 0.85, 8),
-            wingColor
+        for (let i = 0; i < 5; i++) {
+          const feather = addMesh(
+            new THREE.ConeGeometry(0.13, 0.65, 8),
+            material,
+            side * (0.48 + i * 0.1),
+            -0.18 - i * 0.12,
+            -0.28,
+            1, 1, 0.55
           );
-
-          feather.position.set(
-            side * (0.2 + i * 0.12),
-            -0.25 - i * 0.08,
-            0
-          );
-
-          feather.rotation.z = side * -0.7;
-          wing.add(feather);
+          feather.rotation.z = side * -0.8;
         }
+      }
 
-        group.add(wing);
+      if (model === "dragon") {
+        const membrane = addMesh(
+          new THREE.SphereGeometry(0.5, 12, 12),
+          material,
+          side * 0.75, 0.12, -0.3,
+          1.25, 0.85, 0.12
+        );
+
+        membrane.rotation.z = side * -0.3;
+
+        for (let i = 0; i < 3; i++) {
+          const bone = addMesh(
+            new THREE.CylinderGeometry(0.025, 0.045, 0.8, 6),
+            darkMaterial,
+            side * (0.5 + i * 0.2),
+            0.15 - i * 0.1,
+            -0.22,
+            1, 1, 1
+          );
+          bone.rotation.z = side * -0.8;
+        }
+      }
+
+      if (model === "demon") {
+        const wing = addMesh(
+          new THREE.SphereGeometry(0.42, 12, 12),
+          material,
+          side * 0.65, 0.08, -0.3,
+          1.2, 0.75, 0.15
+        );
+
+        wing.rotation.z = side * -0.45;
+
+        for (let i = 0; i < 3; i++) {
+          const spike = addMesh(
+            new THREE.ConeGeometry(0.12, 0.65, 6),
+            material,
+            side * (0.55 + i * 0.22),
+            0.4 - i * 0.13,
+            -0.3
+          );
+
+          spike.rotation.z = side * -1.1;
+        }
       }
     }
   }
 
-  // ARMOR DADA
+  // ----------------------------------------
+  // ARMOR
+  // ----------------------------------------
+
   if (type === "armor") {
-
-    if (model === "iron" || model === "gold" || model === "knight") {
-
+    if (model === "iron") {
       addMesh(
         new THREE.BoxGeometry(1.05, 0.85, 0.35),
-        0, -0.12, 0,
-        1, 1, 1
+        material,
+        0, -0.12, 0.2
       );
 
       for (const side of [-1, 1]) {
         addMesh(
           new THREE.SphereGeometry(0.28, 12, 12),
-          side * 0.58, 0.18, 0,
+          material,
+          side * 0.58, 0.18, 0.05,
+          1, 0.8, 0.8
+        );
+      }
+    }
+
+    if (model === "gold") {
+      addMesh(
+        new THREE.BoxGeometry(1.1, 0.9, 0.38),
+        goldMaterial,
+        0, -0.12, 0.22
+      );
+
+      addMesh(
+        new THREE.BoxGeometry(0.35, 0.18, 0.08),
+        material,
+        0, -0.12, 0.43
+      );
+
+      for (const side of [-1, 1]) {
+        addMesh(
+          new THREE.SphereGeometry(0.3, 12, 12),
+          goldMaterial,
+          side * 0.58, 0.18, 0.05,
+          1, 0.8, 0.8
+        );
+      }
+    }
+
+    if (model === "knight") {
+      addMesh(
+        new THREE.BoxGeometry(1.08, 0.9, 0.38),
+        material,
+        0, -0.12, 0.2
+      );
+
+      addMesh(
+        new THREE.BoxGeometry(0.35, 0.75, 0.08),
+        goldMaterial,
+        0, -0.12, 0.42
+      );
+
+      for (const side of [-1, 1]) {
+        addMesh(
+          new THREE.SphereGeometry(0.3, 12, 12),
+          material,
+          side * 0.58, 0.18, 0.05,
           1, 0.8, 0.8
         );
       }
     }
   }
 
-  // TAS / BACKPACK
-  if (type === "backpack") {
+  // ----------------------------------------
+  // BACKPACK
+  // ----------------------------------------
 
-    if (model === "small" || model === "adventure" || model === "royal") {
+  if (type === "backpack") {
+    if (model === "small") {
+      addMesh(
+        new THREE.BoxGeometry(0.55, 0.6, 0.3),
+        material,
+        0, -0.1, -0.48
+      );
+    }
+
+    if (model === "adventure") {
+      addMesh(
+        new THREE.BoxGeometry(0.7, 0.9, 0.38),
+        material,
+        0, -0.05, -0.5
+      );
+
+      for (const side of [-1, 1]) {
+        addMesh(
+          new THREE.CylinderGeometry(0.09, 0.09, 0.65, 8),
+          darkMaterial,
+          side * 0.28, -0.05, -0.7
+        );
+      }
 
       addMesh(
-        new THREE.BoxGeometry(0.65, 0.8, 0.35),
-        0, 0.05, -0.55
+        new THREE.SphereGeometry(0.16, 10, 10),
+        goldMaterial,
+        0, 0.48, -0.52
+      );
+    }
+
+    if (model === "royal") {
+      addMesh(
+        new THREE.BoxGeometry(0.8, 0.85, 0.35),
+        material,
+        0, -0.05, -0.5
       );
 
       addMesh(
-        new THREE.SphereGeometry(0.13, 10, 10),
-        0, 0.5, -0.55,
-        1, 1, 0.7
+        new THREE.SphereGeometry(0.25, 12, 12),
+        goldMaterial,
+        0, 0.42, -0.52
+      );
+
+      addMesh(
+        new THREE.BoxGeometry(0.45, 0.12, 0.08),
+        goldMaterial,
+        0, -0.05, -0.28
       );
     }
   }
 
+  // ----------------------------------------
   // TOPENG
+  // ----------------------------------------
+
   if (type === "mask") {
-
-    if (model === "ninja" || model === "skull" || model === "royal") {
-
+    if (model === "ninja") {
       addMesh(
-        new THREE.SphereGeometry(0.48, 16, 12),
-        0, 1.05, 0.57,
-        1, 0.48, 0.25
+        new THREE.BoxGeometry(0.85, 0.28, 0.15),
+        material,
+        0, 1.0, 0.59
       );
 
-      // Bagian mata dibuat terbuka dengan dua lapisan hitam
-      const eyeMaterial = new THREE.MeshBasicMaterial({ color: 0x111111 });
+      for (const side of [-1, 1]) {
+        addMesh(
+          new THREE.SphereGeometry(0.09, 10, 10),
+          darkMaterial,
+          side * 0.22, 1.08, 0.68
+        );
+      }
+    }
+
+    if (model === "skull") {
+      addMesh(
+        new THREE.SphereGeometry(0.43, 16, 12),
+        material,
+        0, 1.02, 0.58,
+        1, 0.6, 0.35
+      );
 
       for (const side of [-1, 1]) {
-        const eye = new THREE.Mesh(
-          new THREE.SphereGeometry(0.09, 10, 10),
-          eyeMaterial
+        addMesh(
+          new THREE.SphereGeometry(0.1, 10, 10),
+          darkMaterial,
+          side * 0.2, 1.12, 0.82
         );
+      }
 
-        eye.position.set(side * 0.23, 1.12, 0.79);
-        group.add(eye);
+      addMesh(
+        new THREE.BoxGeometry(0.22, 0.12, 0.08),
+        darkMaterial,
+        0, 0.88, 0.82
+      );
+    }
+
+    if (model === "royal") {
+      addMesh(
+        new THREE.BoxGeometry(0.8, 0.38, 0.16),
+        material,
+        0, 1.0, 0.58
+      );
+
+      addMesh(
+        new THREE.BoxGeometry(0.25, 0.12, 0.08),
+        goldMaterial,
+        0, 1.0, 0.69
+      );
+
+      for (const side of [-1, 1]) {
+        addMesh(
+          new THREE.SphereGeometry(0.08, 10, 10),
+          darkMaterial,
+          side * 0.22, 1.1, 0.69
+        );
       }
     }
   }
 
+  // ----------------------------------------
   // TOPI
+  // ----------------------------------------
+
   if (type === "hat") {
-
-    if (model === "crown" || model === "wizard" || model === "cowboy") {
-
+    if (model === "crown") {
       addMesh(
         new THREE.CylinderGeometry(0.52, 0.52, 0.12, 20),
+        goldMaterial,
         0, 1.8, 0
       );
 
-      if (model === "crown") {
+      addMesh(
+        new THREE.CylinderGeometry(0.35, 0.48, 0.35, 8),
+        material,
+        0, 2.02, 0
+      );
 
+      for (let i = 0; i < 5; i++) {
         addMesh(
-          new THREE.CylinderGeometry(0.35, 0.48, 0.35, 8),
-          0, 2.02, 0
-        );
-
-        for (let i = 0; i < 5; i++) {
-          addMesh(
-            new THREE.SphereGeometry(0.09, 8, 8),
-            -0.3 + i * 0.15, 2.25, 0
-          );
-        }
-
-      } else if (model === "wizard") {
-
-        addMesh(
-          new THREE.ConeGeometry(0.4, 0.8, 12),
-          0, 2.22, 0
-        );
-
-      } else {
-
-        addMesh(
-          new THREE.CylinderGeometry(0.3, 0.3, 0.3, 12),
-          0, 1.98, 0
+          new THREE.SphereGeometry(0.09, 8, 8),
+          goldMaterial,
+          -0.3 + i * 0.15, 2.25, 0
         );
       }
+    }
+
+    if (model === "wizard") {
+      addMesh(
+        new THREE.CylinderGeometry(0.55, 0.55, 0.12, 20),
+        material,
+        0, 1.8, 0
+      );
+
+      addMesh(
+        new THREE.ConeGeometry(0.4, 0.85, 12),
+        material,
+        0, 2.25, 0
+      );
+
+      addMesh(
+        new THREE.SphereGeometry(0.09, 10, 10),
+        goldMaterial,
+        0, 2.7, 0
+      );
+    }
+
+    if (model === "cowboy") {
+      addMesh(
+        new THREE.CylinderGeometry(0.75, 0.75, 0.1, 20),
+        material,
+        0, 1.82, 0
+      );
+
+      addMesh(
+        new THREE.CylinderGeometry(0.3, 0.35, 0.35, 12),
+        material,
+        0, 2.02, 0
+      );
+
+      addMesh(
+        new THREE.BoxGeometry(0.3, 0.08, 0.08),
+        goldMaterial,
+        0, 2.0, 0.32
+      );
     }
   }
 
   root.add(group);
 }
 
-// Memasang semua aksesori yang dipilih
-function applyCustomization(character) {
+// ========================================
+// TERAPKAN CUSTOM KARAKTER
+// ========================================
 
+function applyCustomization(character, customData = customization) {
   if (!character || !character.userData) return;
 
   const data = character.userData;
+  const skin = normalizeCustomization(customData);
 
-  data.bodyMaterial.color.set(customization.body);
-  data.armMaterial.color.set(customization.body);
-  data.handMaterial.color.set(customization.hands);
-  data.legMaterial.color.set(customization.feet);
+  if (data.bodyMaterial) data.bodyMaterial.color.set(skin.body);
+  if (data.armMaterial) data.armMaterial.color.set(skin.body);
+  if (data.handMaterial) data.handMaterial.color.set(skin.hands);
+  if (data.legMaterial) data.legMaterial.color.set(skin.feet);
 
-  data.accessoryRoot.clear();
+  if (data.accessoryRoot) {
+    data.accessoryRoot.clear();
 
-  for (const type of [
-    "wings",
-    "armor",
-    "backpack",
-    "mask",
-    "hat"
-  ]) {
-    addAccessory(
-      character,
-      type,
-      customization.accessories[type],
-      customization.accessoryColors[type]
-    );
+    for (const type of [
+      "wings",
+      "armor",
+      "backpack",
+      "mask",
+      "hat"
+    ]) {
+      addAccessory(
+        character,
+        type,
+        skin.accessories[type],
+        skin.accessoryColors[type]
+      );
+    }
   }
 }
 
@@ -374,20 +642,19 @@ function saveCustomization() {
 // ========================================
 
 function openCustomization(content) {
+  customSavedSnapshot = JSON.parse(JSON.stringify(customization));
 
   content.innerHTML = `
     <div class="custom-layout">
 
       <div class="custom-preview">
         <canvas id="customPreviewCanvas"></canvas>
-        <div class="custom-preview-label">
-          PREVIEW KARAKTER
-        </div>
+        <div class="custom-preview-label">PREVIEW KARAKTER</div>
       </div>
 
       <div class="custom-section">
         <h3>AKSESORI</h3>
-        <div class="custom-options" id="accessoryOptions"></div>
+        <div id="accessoryOptions"></div>
       </div>
 
       <div class="custom-section">
@@ -419,13 +686,12 @@ function openCustomization(content) {
 
       <div class="custom-actions">
         <button id="resetCustomButton">RESET</button>
-        <button id="saveCustomButton">SIMPAN</button>
+        <button id="cancelCustomButton">KEMBALI</button>
+        <button id="saveCustomButton">KONFIRMASI</button>
       </div>
 
     </div>
   `;
-
-  startCustomPreview();
 
   const categories = {
     wings: {
@@ -437,6 +703,7 @@ function openCustomization(content) {
         dragon: "Sayap Naga"
       }
     },
+
     armor: {
       title: "Armor",
       options: {
@@ -446,6 +713,7 @@ function openCustomization(content) {
         knight: "Armor Ksatria"
       }
     },
+
     backpack: {
       title: "Tas",
       options: {
@@ -455,6 +723,7 @@ function openCustomization(content) {
         royal: "Tas Kerajaan"
       }
     },
+
     mask: {
       title: "Topeng",
       options: {
@@ -464,6 +733,7 @@ function openCustomization(content) {
         royal: "Topeng Raja"
       }
     },
+
     hat: {
       title: "Topi",
       options: {
@@ -479,14 +749,13 @@ function openCustomization(content) {
 
   function refreshPreview() {
     if (previewCharacter) {
-      applyCustomization(previewCharacter);
+      applyCustomization(previewCharacter, customization);
     }
 
     if (player) {
-      applyCustomization(player);
+      applyCustomization(player, customization);
     }
 
-    // Update warna tombol pilihan
     document.querySelectorAll(".custom-option").forEach(button => {
       const type = button.dataset.type;
       const model = button.dataset.model;
@@ -498,8 +767,8 @@ function openCustomization(content) {
     });
   }
 
+  // Pilihan aksesori
   for (const [type, category] of Object.entries(categories)) {
-
     const heading = document.createElement("h3");
     heading.textContent = category.title;
     heading.style.marginTop = "15px";
@@ -509,8 +778,8 @@ function openCustomization(content) {
     grid.className = "custom-options";
 
     for (const [model, label] of Object.entries(category.options)) {
-
       const button = document.createElement("button");
+
       button.className = "custom-option";
       button.textContent = label;
       button.dataset.type = type;
@@ -555,7 +824,6 @@ function openCustomization(content) {
   const colorBox = document.getElementById("accessoryColors");
 
   for (const [type, category] of Object.entries(categories)) {
-
     const label = document.createElement("label");
     label.className = "custom-color-item";
     label.textContent = category.title;
@@ -573,25 +841,46 @@ function openCustomization(content) {
     colorBox.appendChild(label);
   }
 
-  document.getElementById("saveCustomButton").onclick = () => {
-    saveCustomization();
-
-    if (player) {
-      applyCustomization(player);
-    }
-
-    alert("Custom karakter berhasil disimpan!");
-  };
-
+  // RESET
   document.getElementById("resetCustomButton").onclick = () => {
-    customization = JSON.parse(
-      JSON.stringify(defaultCustomization)
-    );
-
-    saveCustomization();
+    customization = cloneDefaults();
     openCustomization(content);
   };
 
+  // SIMPAN / KONFIRMASI
+  document.getElementById("saveCustomButton").onclick = async () => {
+    customization = normalizeCustomization(customization);
+
+    saveCustomization();
+
+    customSavedSnapshot = JSON.parse(JSON.stringify(customization));
+
+    if (player) {
+      applyCustomization(player, customization);
+    }
+
+    if (multiplayer) {
+      await multiplayer.updateSkin(customization);
+    }
+
+    alert("Custom karakter berhasil dikonfirmasi!");
+  };
+
+  // KEMBALI TANPA MENYIMPAN
+  document.getElementById("cancelCustomButton").onclick = () => {
+    customization = JSON.parse(JSON.stringify(customSavedSnapshot));
+
+    if (player) {
+      applyCustomization(player, customization);
+    }
+
+    stopCustomPreview();
+
+    document.getElementById("featureScreen").hidden = true;
+    menuScreen.hidden = false;
+  };
+
+  startCustomPreview();
   refreshPreview();
 }
 
@@ -600,15 +889,13 @@ function openCustomization(content) {
 // ========================================
 
 function stopCustomPreview() {
-
-  if (previewAnimationId) {
+  if (previewAnimationId !== null) {
     cancelAnimationFrame(previewAnimationId);
     previewAnimationId = null;
   }
 
   if (previewRenderer) {
     previewRenderer.dispose();
-    previewRenderer.domElement.remove();
     previewRenderer = null;
   }
 
@@ -618,19 +905,20 @@ function stopCustomPreview() {
 }
 
 function startCustomPreview() {
-
   stopCustomPreview();
 
   const canvas = document.getElementById("customPreviewCanvas");
-
   if (!canvas) return;
+
+  const width = Math.max(canvas.clientWidth, 280);
+  const height = Math.max(canvas.clientHeight, 240);
 
   previewScene = new THREE.Scene();
   previewScene.background = new THREE.Color(0x263e59);
 
   previewCamera = new THREE.PerspectiveCamera(
     38,
-    canvas.clientWidth / canvas.clientHeight,
+    width / height,
     0.1,
     100
   );
@@ -639,39 +927,33 @@ function startCustomPreview() {
   previewCamera.lookAt(0, 1.5, 0);
 
   previewRenderer = new THREE.WebGLRenderer({
-    canvas: canvas,
+    canvas,
     antialias: true,
     alpha: false
   });
 
   previewRenderer.setPixelRatio(
-    Math.min(window.devicePixelRatio, 1.5)
+    Math.min(window.devicePixelRatio || 1, 1.5)
   );
 
-  previewRenderer.setSize(
-    canvas.clientWidth,
-    canvas.clientHeight
-  );
-
+  previewRenderer.setSize(width, height, false);
   previewRenderer.outputColorSpace = THREE.SRGBColorSpace;
 
-  const light = new THREE.HemisphereLight(
-    0xffffff,
-    0x40516a,
-    2
+  previewScene.add(
+    new THREE.HemisphereLight(0xffffff, 0x40516a, 2)
   );
-
-  previewScene.add(light);
 
   const sun = new THREE.DirectionalLight(0xffffff, 2);
   sun.position.set(4, 8, 5);
   previewScene.add(sun);
 
-  previewCharacter = createChibi(username);
+  previewCharacter = createChibi(username, customization);
   previewScene.add(previewCharacter);
 
   let dragging = false;
   let lastX = 0;
+
+  canvas.style.touchAction = "none";
 
   canvas.onpointerdown = e => {
     dragging = true;
@@ -696,16 +978,13 @@ function startCustomPreview() {
   };
 
   function renderPreview() {
+    if (!previewRenderer || !previewScene || !previewCharacter) return;
 
-    if (!previewRenderer || !previewScene) return;
+    if (!dragging) {
+      previewCharacter.rotation.y += 0.003;
+    }
 
-    previewCharacter.rotation.y += 0.003;
-
-    previewRenderer.render(
-      previewScene,
-      previewCamera
-    );
-
+    previewRenderer.render(previewScene, previewCamera);
     previewAnimationId = requestAnimationFrame(renderPreview);
   }
 
@@ -713,7 +992,7 @@ function startCustomPreview() {
 }
 
 // ========================================
-// MENU SEMUA FITUR GAME
+// MENU FITUR
 // ========================================
 
 function openFeature(name) {
@@ -724,7 +1003,6 @@ function openFeature(name) {
   title.textContent = name;
   content.innerHTML = "";
 
-  // MULTIPLAYER
   if (name === "MULTIPLAYER") {
     content.innerHTML = `
       <h2>CHIBI KINGDOM</h2>
@@ -734,42 +1012,11 @@ function openFeature(name) {
       <button id="joinWorldButton">MASUK SERVER</button>
     `;
 
-    document.getElementById("joinWorldButton").onclick = async () => {
-      feature.hidden = true;
-      menuScreen.hidden = true;
-      gameScreen.hidden = false;
-
-      if (!renderer) {
-        initGame();
-      } else {
-        isPaused = false;
-        document.getElementById("pauseMenu").hidden = true;
-        clock.start();
-        animate();
-      }
-
-      try {
-        const joined = await multiplayer.connect();
-
-        if (!joined) {
-          alert("Server penuh! Maksimal 20 pemain.");
-          gameScreen.hidden = true;
-          feature.hidden = false;
-        }
-      } catch (error) {
-        console.error("Multiplayer error:", error);
-        alert("Gagal terhubung ke server.");
-        gameScreen.hidden = true;
-        feature.hidden = false;
-      }
+    document.getElementById("joinWorldButton").onclick = () => {
+      enterGame(true);
     };
-
-    feature.hidden = false;
-    menuScreen.hidden = true;
-    return;
   }
 
-  // PERTEMANAN
   if (name === "PERTEMANAN") {
     content.innerHTML = `
       <h3>CARI TEMAN</h3>
@@ -780,7 +1027,6 @@ function openFeature(name) {
     `;
   }
 
-  // SHOP
   if (name === "SHOP") {
     content.innerHTML = `
       <h3>KOINS: 0</h3>
@@ -793,14 +1039,13 @@ function openFeature(name) {
     `;
   }
 
-// CUSTOM KARAKTER
-if (name === "CUSTOM KARAKTER") {
-  feature.hidden = false;
-  openCustomization(content);
-}
+  if (name === "CUSTOM KARAKTER") {
+    feature.hidden = false;
+    menuScreen.hidden = true;
+    openCustomization(content);
+    return;
+  }
 
-
-  // STATISTIK
   if (name === "STATISTIK") {
     content.innerHTML = `
       <h3>LEVEL 1</h3>
@@ -814,7 +1059,10 @@ if (name === "CUSTOM KARAKTER") {
   menuScreen.hidden = true;
 }
 
+// ========================================
 // TOMBOL MENU
+// ========================================
+
 document.getElementById("serverButton").onclick = () => {
   openFeature("MULTIPLAYER");
 };
@@ -835,19 +1083,21 @@ document.getElementById("statsButton").onclick = () => {
   openFeature("STATISTIK");
 };
 
-// TOMBOL KEMBALI
-
 document.getElementById("featureBackButton").onclick = () => {
+  customization = JSON.parse(JSON.stringify(customSavedSnapshot));
+
+  if (player) {
+    applyCustomization(player, customization);
+  }
 
   stopCustomPreview();
 
   document.getElementById("featureScreen").hidden = true;
-  document.getElementById("menuScreen").hidden = false;
+  menuScreen.hidden = false;
 };
 
-
 // ========================================
-// MENU PAUSE
+// PAUSE
 // ========================================
 
 document.getElementById("pauseButton").onclick = () => {
@@ -858,10 +1108,15 @@ document.getElementById("pauseButton").onclick = () => {
 document.getElementById("resumeButton").onclick = () => {
   isPaused = false;
   document.getElementById("pauseMenu").hidden = true;
+  document.getElementById("pauseButton").textContent = "Ⅱ PAUSE";
+  clock.start();
 };
 
 document.getElementById("homeButton").onclick = async () => {
   isPaused = true;
+  moveX = 0;
+  moveY = 0;
+
   document.getElementById("pauseMenu").hidden = true;
 
   if (multiplayer) {
@@ -872,7 +1127,7 @@ document.getElementById("homeButton").onclick = async () => {
     }
   }
 
-  if (animationId) {
+  if (animationId !== null) {
     cancelAnimationFrame(animationId);
     animationId = null;
   }
@@ -880,21 +1135,15 @@ document.getElementById("homeButton").onclick = async () => {
   gameScreen.hidden = true;
   menuScreen.hidden = false;
 };
+
 // ========================================
 // MEMBUAT GAME
 // ========================================
 
 function initGame() {
-
   scene = new THREE.Scene();
-
   scene.background = new THREE.Color(0x83c9ff);
-
-  scene.fog = new THREE.Fog(
-    0x83c9ff,
-    100,
-    550
-  );
+  scene.fog = new THREE.Fog(0x83c9ff, 100, 550);
 
   camera = new THREE.PerspectiveCamera(
     70,
@@ -909,24 +1158,16 @@ function initGame() {
   });
 
   renderer.setPixelRatio(
-    Math.min(window.devicePixelRatio, 1.5)
+    Math.min(window.devicePixelRatio || 1, 1.5)
   );
 
-  renderer.setSize(
-    window.innerWidth,
-    window.innerHeight
-  );
-
+  renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-  document.getElementById("gameCanvas").appendChild(
-    renderer.domElement
-  );
+  document.getElementById("gameCanvas").appendChild(renderer.domElement);
 
-  // Pencahayaan
   const ambient = new THREE.HemisphereLight(
     0xffffff,
     0x56734b,
@@ -935,82 +1176,72 @@ function initGame() {
 
   scene.add(ambient);
 
-  const sunlight = new THREE.DirectionalLight(
-    0xffffff,
-    2.5
-  );
-
+  const sunlight = new THREE.DirectionalLight(0xffffff, 2.5);
   sunlight.position.set(80, 120, 50);
-
   sunlight.castShadow = true;
-
   sunlight.shadow.mapSize.set(1024, 1024);
 
   scene.add(sunlight);
 
-  // Dunia
   createGround();
   createSun();
   createClouds();
   createTrees();
 
-  // Karakter
-  player = createChibi(username);
-
+  player = createChibi(username, customization);
   scene.add(player);
 
-multiplayer = new MultiplayerClient({
+  multiplayer = new MultiplayerClient({
+    sb,
+    username,
+    roomId: "world-1",
 
-  sb: sb,
+    createRemotePlayer: data => {
+      const remote = createChibi(
+        data.username || "Player",
+        data.skin || defaultCustomization
+      );
 
-  username: username,
-
-  roomId: "world-1",
-
-  createRemotePlayer: (data) => {
-
-    const remote = createChibi(data.username || "Player");
-
-    scene.add(remote);
-
-    return remote;
-
-  },
-
-  getState: () => ({
-
-    position: {
-      x: player.position.x,
-      y: player.position.y,
-      z: player.position.z
+      scene.add(remote);
+      return remote;
     },
 
-    rotation: player.rotation.y,
+    applyRemoteCustomization: (remote, skin) => {
+      applyCustomization(remote, skin);
+    },
 
-    moving:
-      Math.abs(moveX) > 0.05 ||
-      Math.abs(moveY) > 0.05,
+    getState: () => ({
+      position: {
+        x: player.position.x,
+        y: player.position.y,
+        z: player.position.z
+      },
 
-    attacking: attackTime > 0
+      rotation: player.rotation.y,
 
-  }),
+      moving:
+        Math.abs(moveX) > 0.05 ||
+        Math.abs(moveY) > 0.05,
 
-  onPlayersChange: (players) => {
-    console.log("Pemain di server:", players.length + 1);
-  },
+      attacking: attackTime > 0,
 
-  onConnectionChange: (status) => {
-    console.log("Status server:", status);
-  },
+      skin: customization
+    }),
 
-  onError: (error) => {
-    console.error("Multiplayer:", error);
-  }
+    onPlayersChange: players => {
+      console.log("Pemain di server:", players.length + 1);
+    },
 
-});
+    onConnectionChange: status => {
+      console.log("Status server:", status);
+    },
+
+    onError: error => {
+      console.error("Multiplayer:", error);
+    }
+  });
 
   camera.position.set(0, 5, 9);
-
   updateCamera();
 
   createControls();
@@ -1018,9 +1249,7 @@ multiplayer = new MultiplayerClient({
   window.addEventListener("resize", resizeGame);
 
   clock.start();
-
-  animate();
-
+  startGameLoop();
 }
 
 // ========================================
@@ -1028,7 +1257,6 @@ multiplayer = new MultiplayerClient({
 // ========================================
 
 function createGround() {
-
   const geometry = new THREE.PlaneGeometry(
     world.size,
     world.size,
@@ -1041,19 +1269,13 @@ function createGround() {
     roughness: 1
   });
 
-  const ground = new THREE.Mesh(
-    geometry,
-    material
-  );
+  const ground = new THREE.Mesh(geometry, material);
 
   ground.rotation.x = -Math.PI / 2;
-
   ground.position.y = -0.05;
-
   ground.receiveShadow = true;
 
   scene.add(ground);
-
 }
 
 // ========================================
@@ -1061,18 +1283,13 @@ function createGround() {
 // ========================================
 
 function createSun() {
-
   const sun = new THREE.Mesh(
     new THREE.SphereGeometry(13, 32, 32),
-    new THREE.MeshBasicMaterial({
-      color: 0xffe58a
-    })
+    new THREE.MeshBasicMaterial({ color: 0xffe58a })
   );
 
   sun.position.set(-100, 130, -200);
-
   scene.add(sun);
-
 }
 
 // ========================================
@@ -1082,9 +1299,7 @@ function createSun() {
 const clouds = [];
 
 function createClouds() {
-
   for (let i = 0; i < 25; i++) {
-
     const cloud = new THREE.Group();
 
     const material = new THREE.MeshStandardMaterial({
@@ -1093,13 +1308,8 @@ function createClouds() {
     });
 
     for (let j = 0; j < 5; j++) {
-
       const puff = new THREE.Mesh(
-        new THREE.SphereGeometry(
-          3 + Math.random() * 2,
-          12,
-          12
-        ),
+        new THREE.SphereGeometry(3 + Math.random() * 2, 12, 12),
         material
       );
 
@@ -1110,7 +1320,6 @@ function createClouds() {
       );
 
       cloud.add(puff);
-
     }
 
     cloud.position.set(
@@ -1120,11 +1329,8 @@ function createClouds() {
     );
 
     scene.add(cloud);
-
     clouds.push(cloud);
-
   }
-
 }
 
 // ========================================
@@ -1132,34 +1338,19 @@ function createClouds() {
 // ========================================
 
 function createTrees() {
-
   for (let i = 0; i < 90; i++) {
-
     const tree = new THREE.Group();
 
     const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(
-        0.35,
-        0.5,
-        4,
-        8
-      ),
-      new THREE.MeshStandardMaterial({
-        color: 0x79502c
-      })
+      new THREE.CylinderGeometry(0.35, 0.5, 4, 8),
+      new THREE.MeshStandardMaterial({ color: 0x79502c })
     );
 
     trunk.position.y = 2;
 
     const leaves = new THREE.Mesh(
-      new THREE.SphereGeometry(
-        2.5,
-        10,
-        10
-      ),
-      new THREE.MeshStandardMaterial({
-        color: 0x247c39
-      })
+      new THREE.SphereGeometry(2.5, 10, 10),
+      new THREE.MeshStandardMaterial({ color: 0x247c39 })
     );
 
     leaves.position.y = 5;
@@ -1179,53 +1370,47 @@ function createTrees() {
     if (tree.position.length() < 18) continue;
 
     scene.add(tree);
-
   }
-
 }
 
 // ========================================
 // KARAKTER CHIBI
 // ========================================
 
-
-function createChibi(name) {
-
+function createChibi(name, customData = null) {
   const character = new THREE.Group();
 
-  // Pivot untuk gerakan salto di tengah badan
   const bodyPivot = new THREE.Group();
   bodyPivot.position.y = 1.5;
   character.add(bodyPivot);
 
-  
-const skin = new THREE.MeshStandardMaterial({
-  color: 0xffd0a4,
-  roughness: 0.8
-});
+  const skin = new THREE.MeshStandardMaterial({
+    color: 0xffd0a4,
+    roughness: 0.8
+  });
 
-const clothes = new THREE.MeshStandardMaterial({
-  color: 0x2879d8,
-  roughness: 0.8
-});
+  const clothes = new THREE.MeshStandardMaterial({
+    color: 0x2879d8,
+    roughness: 0.8
+  });
 
-const armMaterial = new THREE.MeshStandardMaterial({
-  color: 0x2879d8,
-  roughness: 0.8
-});
+  const armMaterial = new THREE.MeshStandardMaterial({
+    color: 0x2879d8,
+    roughness: 0.8
+  });
 
-const handMaterial = new THREE.MeshStandardMaterial({
-  color: 0xffd0a4,
-  roughness: 0.8
-});
+  const handMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffd0a4,
+    roughness: 0.8
+  });
 
-const legMaterial = new THREE.MeshStandardMaterial({
-  color: 0x252b39
-});
+  const legMaterial = new THREE.MeshStandardMaterial({
+    color: 0x252b39
+  });
 
-const dark = new THREE.MeshStandardMaterial({
-  color: 0x252b39
-});
+  const dark = new THREE.MeshStandardMaterial({
+    color: 0x252b39
+  });
 
   const white = new THREE.MeshStandardMaterial({
     color: 0xffffff
@@ -1266,7 +1451,6 @@ const dark = new THREE.MeshStandardMaterial({
 
   // MATA
   for (const x of [-0.24, 0.24]) {
-
     const eye = new THREE.Mesh(
       new THREE.SphereGeometry(0.075, 12, 12),
       dark
@@ -1289,34 +1473,40 @@ const dark = new THREE.MeshStandardMaterial({
   const rightArm = new THREE.Group();
 
   function makeArm(group) {
+    const arm = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.16, 0.48, 4, 8),
+      armMaterial
+    );
 
-  const arm = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.16, 0.48, 4, 8),
-    armMaterial
-  );
+    arm.position.y = -0.25;
+    group.add(arm);
 
-  arm.position.y = -0.25;
-  group.add(arm);
+    const hand = new THREE.Mesh(
+      new THREE.SphereGeometry(0.17, 12, 12),
+      handMaterial
+    );
 
-  const hand = new THREE.Mesh(
-    new THREE.SphereGeometry(0.17, 12, 12),
-    handMaterial
-  );
+    hand.position.y = -0.53;
+    group.add(hand);
+  }
 
-  hand.position.y = -0.53;
-  group.add(hand);
+  makeArm(leftArm);
+  makeArm(rightArm);
 
-}
+  leftArm.position.set(-0.58, 1.45 - 1.5, 0);
+  rightArm.position.set(0.58, 1.45 - 1.5, 0);
+
+  bodyPivot.add(leftArm);
+  bodyPivot.add(rightArm);
 
   // KAKI
   const leftLeg = new THREE.Group();
   const rightLeg = new THREE.Group();
 
   function makeLeg(group) {
-
     const leg = new THREE.Mesh(
       new THREE.CapsuleGeometry(0.19, 0.5, 4, 8),
-            legMaterial
+      legMaterial
     );
 
     leg.position.y = -0.35;
@@ -1332,34 +1522,30 @@ const dark = new THREE.MeshStandardMaterial({
   bodyPivot.add(leftLeg);
   bodyPivot.add(rightLeg);
 
-  // DATA ANIMASI
-  
-character.userData.bodyPivot = bodyPivot;
-character.userData.leftArm = leftArm;
-character.userData.rightArm = rightArm;
-character.userData.leftLeg = leftLeg;
-character.userData.rightLeg = rightLeg;
+  // DATA KARAKTER
+  character.userData.bodyPivot = bodyPivot;
+  character.userData.leftArm = leftArm;
+  character.userData.rightArm = rightArm;
+  character.userData.leftLeg = leftLeg;
+  character.userData.rightLeg = rightLeg;
 
-// Material untuk custom
-character.userData.bodyMaterial = clothes;
-character.userData.armMaterial = armMaterial;
-character.userData.handMaterial = handMaterial;
-character.userData.legMaterial = legMaterial;
+  character.userData.bodyMaterial = clothes;
+  character.userData.armMaterial = armMaterial;
+  character.userData.handMaterial = handMaterial;
+  character.userData.legMaterial = legMaterial;
 
-// Tempat aksesori
-const accessoryRoot = new THREE.Group();
-bodyPivot.add(accessoryRoot);
-character.userData.accessoryRoot = accessoryRoot;
+  const accessoryRoot = new THREE.Group();
+  bodyPivot.add(accessoryRoot);
 
-// Custom hanya diterapkan ke karakter utama
-if (name === username) {
-  applyCustomization(character);
-}
+  character.userData.accessoryRoot = accessoryRoot;
 
+  applyCustomization(
+    character,
+    customData || (name === username ? customization : defaultCustomization)
+  );
 
-  // NAMA PEMAIN (TIDAK IKUT BERPUTAR)
+  // NAMA PEMAIN
   const labelCanvas = document.createElement("canvas");
-
   labelCanvas.width = 512;
   labelCanvas.height = 128;
 
@@ -1391,29 +1577,22 @@ if (name === username) {
 
   label.position.y = 4;
   label.scale.set(3.5, 0.9, 1);
-
   character.add(label);
 
   return character;
 }
 
-
 // ========================================
 // KONTROL
 // ========================================
 
-
 function createControls() {
-
   const joystick = document.getElementById("joystick");
   const jumpButton = document.getElementById("jumpButton");
   const attackButton = document.getElementById("attackButton");
   const cameraButton = document.getElementById("cameraButton");
 
-  // ========================================
   // ANALOG
-  // ========================================
-
   const knob = document.createElement("div");
 
   knob.style.cssText = `
@@ -1447,6 +1626,7 @@ function createControls() {
 
   joystick.addEventListener("pointermove", e => {
     if (e.pointerId !== joyPointer) return;
+
     e.preventDefault();
     updateJoystick(e);
   });
@@ -1486,6 +1666,7 @@ function createControls() {
 
   joystick.addEventListener("pointerup", resetJoystick);
   joystick.addEventListener("pointercancel", resetJoystick);
+
   joystick.addEventListener("lostpointercapture", () => {
     joyPointer = null;
     moveX = 0;
@@ -1493,10 +1674,7 @@ function createControls() {
     knob.style.transform = "translate(0px,0px)";
   });
 
-  // ========================================
-  // KAMERA DENGAN GESER LAYAR
-  // ========================================
-
+  // KAMERA GESER
   let lookPointer = null;
   let lastX = 0;
   let lastY = 0;
@@ -1539,10 +1717,7 @@ function createControls() {
   renderer.domElement.addEventListener("pointerup", stopLook);
   renderer.domElement.addEventListener("pointercancel", stopLook);
 
-  // ========================================
   // KEYBOARD
-  // ========================================
-
   const keys = {};
 
   window.addEventListener("keydown", e => {
@@ -1569,10 +1744,7 @@ function createControls() {
       (keys["w"] || keys["arrowup"] ? 1 : 0);
   });
 
-  // ========================================
-  // LOMPAT DAN DOUBLE TAP SALTO
-  // ========================================
-
+  // LOMPAT DAN SALTO
   jumpButton.style.touchAction = "none";
 
   jumpButton.onpointerdown = e => {
@@ -1581,24 +1753,22 @@ function createControls() {
 
     const now = performance.now();
 
-    // Tekan kedua dalam 350 ms saat masih di udara
     if (
-  isJumping &&
-  lastJumpPress > 0 &&
-  now - lastJumpPress <= jumpDoubleTapTime &&
-  !isSalto
-) {
-  isSalto = true;
-  saltoProgress = 0;
+      isJumping &&
+      lastJumpPress > 0 &&
+      now - lastJumpPress <= jumpDoubleTapTime &&
+      !isSalto
+    ) {
+      isSalto = true;
+      saltoProgress = 0;
 
-  // Tambahan tenaga ke atas saat salto
-  velocityY = 14;
+      // Tenaga salto agar kepala tidak menembus tanah
+      velocityY = 15.5;
 
-  lastJumpPress = 0;
-  return;
-}
+      lastJumpPress = 0;
+      return;
+    }
 
-    // Lompat pertama
     if (!isJumping) {
       velocityY = 8;
       isJumping = true;
@@ -1608,10 +1778,7 @@ function createControls() {
     }
   };
 
-  // ========================================
   // SERANG
-  // ========================================
-
   attackButton.style.touchAction = "none";
 
   attackButton.onpointerdown = e => {
@@ -1621,10 +1788,7 @@ function createControls() {
     attackTime = 0.35;
   };
 
-  // ========================================
   // GANTI KAMERA
-  // ========================================
-
   cameraButton.style.touchAction = "none";
 
   cameraButton.onpointerdown = e => {
@@ -1635,17 +1799,14 @@ function createControls() {
   };
 }
 
-
 // ========================================
 // KAMERA
 // ========================================
 
 function updateCamera() {
-
-  if (!player) return;
+  if (!player || !camera) return;
 
   const distance = 8;
-
   const horizontal = Math.cos(cameraPitch) * distance;
 
   const target = new THREE.Vector3(
@@ -1661,29 +1822,20 @@ function updateCamera() {
   );
 
   camera.lookAt(target);
-
 }
 
 // ========================================
 // UPDATE GAME
 // ========================================
 
-
 function updateGame(delta) {
-
   if (!player) return;
 
   const moving =
     Math.abs(moveX) > 0.05 ||
     Math.abs(moveY) > 0.05;
 
-  // GERAKAN BERDASARKAN KAMERA
-  const direction = new THREE.Vector3(
-    moveX,
-    0,
-    moveY
-  );
-
+  const direction = new THREE.Vector3(moveX, 0, moveY);
   direction.normalize();
 
   const forward = new THREE.Vector3(
@@ -1698,14 +1850,12 @@ function updateGame(delta) {
     -Math.sin(cameraYaw)
   );
 
-  
   const movement = new THREE.Vector3();
 
   movement.addScaledVector(right, direction.x);
   movement.addScaledVector(forward, -direction.z);
 
   if (movement.length() > 0) {
-
     movement.normalize();
 
     player.position.addScaledVector(
@@ -1713,19 +1863,16 @@ function updateGame(delta) {
       world.speed * delta
     );
 
-    // Saat mundur, karakter tetap menghadap arah semula
     if (moveY <= 0) {
       player.rotation.y = Math.atan2(
         movement.x,
         movement.z
       );
     }
+  }
 
-  } // PENUTUP if movement.length()
-
-
-// ANIMASI BERJALAN
-const t = clock.elapsedTime * 12;
+  // ANIMASI JALAN
+  const t = clock.elapsedTime * 12;
 
   const leftArm = player.userData.leftArm;
   const rightArm = player.userData.rightArm;
@@ -1733,15 +1880,12 @@ const t = clock.elapsedTime * 12;
   const rightLeg = player.userData.rightLeg;
 
   if (moving) {
-
     leftLeg.rotation.x = Math.sin(t) * 0.7;
     rightLeg.rotation.x = Math.sin(t + Math.PI) * 0.7;
 
     leftArm.rotation.x = Math.sin(t + Math.PI) * 0.55;
     rightArm.rotation.x = Math.sin(t) * 0.55;
-
   } else {
-
     leftLeg.rotation.x = 0;
     rightLeg.rotation.x = 0;
 
@@ -1751,32 +1895,26 @@ const t = clock.elapsedTime * 12;
 
   // LOMPAT DAN GRAVITASI
   if (isJumping) {
-
     player.position.y += velocityY * delta;
     velocityY -= 20 * delta;
 
-// ANIMASI SALTO DARI TENGAH BADAN
-if (isSalto) {
+    if (isSalto) {
+      saltoProgress += delta / saltoDuration;
 
-  saltoProgress += delta / saltoDuration;
+      const bodyPivot = player.userData.bodyPivot;
 
-  const bodyPivot = player.userData.bodyPivot;
+      bodyPivot.rotation.x =
+        Math.PI * 2 * Math.min(saltoProgress, 1);
 
-  bodyPivot.rotation.x =
-    Math.PI * 2 * Math.min(saltoProgress, 1);
-
-  if (saltoProgress >= 1) {
-
-    isSalto = false;
-    saltoProgress = 0;
-
-    bodyPivot.rotation.x = 0;
-  }
-}
+      if (saltoProgress >= 1) {
+        isSalto = false;
+        saltoProgress = 0;
+        bodyPivot.rotation.x = 0;
+      }
+    }
 
     // MENDARAT
     if (player.position.y <= 0) {
-
       player.position.y = 0;
       velocityY = 0;
       isJumping = false;
@@ -1785,20 +1923,18 @@ if (isSalto) {
       saltoProgress = 0;
       lastJumpPress = 0;
 
-player.userData.bodyPivot.rotation.x = 0;
+      player.userData.bodyPivot.rotation.x = 0;
     }
   }
 
   // ANIMASI SERANG
   if (attackTime > 0) {
-
     attackTime -= delta;
     rightArm.rotation.x = -1.5;
   }
 
   // AWAN BERGERAK
   for (const cloud of clouds) {
-
     cloud.position.x += delta * 1.2;
 
     if (cloud.position.x > 300) {
@@ -1813,34 +1949,36 @@ player.userData.bodyPivot.rotation.x = 0;
 // LOOP GAME
 // ========================================
 
-function animate() {
+function startGameLoop() {
+  if (animationId !== null) return;
 
+  animate();
+}
+
+function animate() {
   animationId = requestAnimationFrame(animate);
 
   const delta = Math.min(clock.getDelta(), 0.05);
 
-    if (!isPaused) {
+  if (!isPaused) {
+    updateGame(delta);
 
-  updateGame(delta);
-
-  if (multiplayer) {
-
-    multiplayer.sendState();
-
-    multiplayer.updateRemotePlayers(delta);
-
+    if (multiplayer) {
+      multiplayer.sendState();
+      multiplayer.updateRemotePlayers(delta);
+    }
   }
 
+  if (renderer && scene && camera) {
+    renderer.render(scene, camera);
+  }
 }
-  renderer.render(scene, camera);
 
-}
 // ========================================
 // RESIZE
 // ========================================
 
 function resizeGame() {
-
   if (!renderer || !camera) return;
 
   const width = window.innerWidth;
@@ -1850,7 +1988,6 @@ function resizeGame() {
   camera.updateProjectionMatrix();
 
   renderer.setSize(width, height);
-
 }
 
 // ========================================
