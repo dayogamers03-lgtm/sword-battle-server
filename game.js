@@ -1290,31 +1290,23 @@ const dark = new THREE.MeshStandardMaterial({
 
   function makeArm(group) {
 
-    const arm = new THREE.Mesh(
-      new THREE. armMaterial(0.16, 0.48, 4, 8),
-      clothes
-    );
+  const arm = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.16, 0.48, 4, 8),
+    armMaterial
+  );
 
-    arm.position.y = -0.25;
-    group.add(arm);
+  arm.position.y = -0.25;
+  group.add(arm);
 
-    const hand = new THREE.Mesh(
-      new THREE.SphereGeometry(0.17, 12, 12),
-            handMaterial
-    );
+  const hand = new THREE.Mesh(
+    new THREE.SphereGeometry(0.17, 12, 12),
+    handMaterial
+  );
 
-    hand.position.y = -0.53;
-    group.add(hand);
-  }
+  hand.position.y = -0.53;
+  group.add(hand);
 
-  makeArm(leftArm);
-  makeArm(rightArm);
-
-  leftArm.position.set(-0.58, 1.8 - 1.5, 0);
-  rightArm.position.set(0.58, 1.8 - 1.5, 0);
-
-  bodyPivot.add(leftArm);
-  bodyPivot.add(rightArm);
+}
 
   // KAKI
   const leftLeg = new THREE.Group();
