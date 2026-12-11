@@ -7,15 +7,12 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
 // ========================================
 
 export class MultiplayerClient {
-
   constructor(options = {}) {
-
     this.sb = options.sb;
     this.username = options.username || "Player";
     this.roomId = options.roomId || "world-1";
 
     this.maxPlayers = 20;
-
     this.level = 1;
     this.skin = {};
 
@@ -30,51 +27,42 @@ export class MultiplayerClient {
     this.sendInterval = 50;
 
     this.getState = options.getState || (() => ({}));
-
     this.createRemotePlayer =
       options.createRemotePlayer || (() => new THREE.Group());
 
-    this.onPlayersChange =
-      options.onPlayersChange || (() => {});
+    this.applyRemoteCustomization =
+      options.applyRemoteCustomization || (() => {});
 
-    this.onConnectionChange =
-      options.onConnectionChange || (() => {});
-
-    this.onError =
-      options.onError || console.error;
+    this.onPlayersChange = options.onPlayersChange || (() => {});
+    this.onConnectionChange = options.onConnectionChange || (() => {});
+    this.onError = options.onError || console.error;
 
     this.clientId = this.getClientId();
-
   }
 
-  // ======================================
+  // ========================================
   // ID PEMAIN
-  // ======================================
+  // ========================================
 
   getClientId() {
-
     let id = localStorage.getItem("chibi_player_id");
 
     if (!id) {
-
       id = crypto.randomUUID
         ? crypto.randomUUID()
-        : "player-" + Date.now() + "-" + Math.random();
+        : "player-" + Date.now() + "-" + Math.random().toString(36).slice(2);
 
       localStorage.setItem("chibi_player_id", id);
-
     }
 
     return id;
-
   }
 
-  // ======================================
-  // MASUK SERVER
-  // ======================================
+  // ========================================
+  // HUBUNGKAN KE SERVER
+  // ========================================
 
   async connect() {
-
     if (!this.sb) {
       throw new Error("Supabase belum terhubung!");
     }
@@ -95,295 +83,232 @@ export class MultiplayerClient {
       }
     );
 
-    // Pemain masuk / keluar
     this.channel.on(
       "presence",
       { event: "sync" },
       () => {
-
         this.syncPlayers();
-
       }
     );
 
-    // Menerima posisi pemain
     this.channel.on(
       "broadcast",
       { event: "player_state" },
       ({ payload }) => {
-
         this.receivePlayerState(payload);
-
       }
     );
 
     return new Promise((resolve, reject) => {
-
       let finished = false;
 
       this.channel.subscribe(async status => {
+        if (status === "SUBSCRIBED") {
+          try {
+            const count = this.getPlayerCount();
 
-        if (status === "SUBSCRIBED" && !finished) {
+            if (count >= this.maxPlayers) {
+              await this.channel.unsubscribe();
+              this.channel = null;
+              this.onConnectionChange("full");
+              finished = true;
+              resolve(false);
+              return;
+            }
 
-          const count = this.getPlayerCount();
+            await this.channel.track({
+              playerId: this.clientId,
+              username: this.username,
+              level: this.level,
+              skin: this.skin,
+              joinedAt: Date.now()
+            });
 
-          if (count >= this.maxPlayers) {
+            this.connected = true;
+            this.joined = true;
 
-            finished = true;
+            this.onConnectionChange("connected");
 
-            await this.channel.unsubscribe();
-
-            this.onConnectionChange("full");
-
-            resolve(false);
-
-            return;
-
-          }
-
-          const result = await this.channel.track({
-
-            playerId: this.clientId,
-
-            username: this.username,
-
-            level: this.level,
-
-            skin: this.skin,
-
-            joinedAt: new Date().toISOString()
-
-          });
-
-          if (result !== "ok") {
+            this.syncPlayers();
 
             finished = true;
+            resolve(true);
 
-            this.onError("Gagal mendaftarkan pemain.");
+          } catch (error) {
+            this.onError(error);
 
-            reject(new Error("Presence tracking gagal"));
-
-            return;
-
+            if (!finished) {
+              finished = true;
+              reject(error);
+            }
           }
-
-          finished = true;
-
-          this.connected = true;
-          this.joined = true;
-
-          this.onConnectionChange("connected");
-
-          this.syncPlayers();
-
-          resolve(true);
-
         }
 
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          this.connected = false;
+          this.joined = false;
+          this.onConnectionChange("error");
 
           if (!finished) {
-
             finished = true;
-
-            this.onConnectionChange("disconnected");
-
-            reject(new Error("Koneksi server gagal: " + status));
-
+            reject(new Error("Gagal terhubung ke server."));
           }
-
         }
 
+        if (status === "CLOSED") {
+          this.connected = false;
+          this.joined = false;
+          this.onConnectionChange("disconnected");
+        }
       });
-
     });
-
   }
 
-  // ======================================
+  // ========================================
   // JUMLAH PEMAIN
-  // ======================================
+  // ========================================
 
   getPlayerCount() {
-
     if (!this.channel) return 0;
 
     const state = this.channel.presenceState();
 
     let count = 0;
 
-    for (const key in state) {
-
-      count += state[key].length;
-
+    for (const entries of Object.values(state)) {
+      count += entries.length;
     }
 
     return count;
-
   }
 
-  // ======================================
+  // ========================================
   // SINKRONISASI DAFTAR PEMAIN
-  // ======================================
+  // ========================================
 
   syncPlayers() {
-
     if (!this.channel) return;
 
-    const state = this.channel.presenceState();
-
+    const presenceState = this.channel.presenceState();
     const active = new Map();
 
-    for (const key in state) {
+    for (const entries of Object.values(presenceState)) {
+      for (const presence of entries) {
+        const id = presence.playerId;
 
-      for (const presence of state[key]) {
+        if (!id || id === this.clientId) continue;
 
-        if (presence.playerId === this.clientId) continue;
+        active.set(id, presence);
 
-        active.set(presence.playerId, presence);
+        let remote = this.remotes.get(id);
 
-        let remote = this.remotes.get(presence.playerId);
-
-        // Buat karakter hanya sekali
         if (!remote) {
-
           remote = this.createRemotePlayer(presence);
 
-          if (remote) {
+          remote.userData.playerId = id;
+          remote.userData.username = presence.username || "Player";
+          remote.userData.targetPosition = new THREE.Vector3();
+          remote.userData.targetRotation = 0;
 
-            remote.userData.playerId = presence.playerId;
-
-            remote.userData.username = presence.username;
-
-            remote.userData.targetPosition =
-              new THREE.Vector3(0, 0, 0);
-
-            remote.userData.targetRotation = 0;
-
-            this.remotes.set(
-              presence.playerId,
-              remote
-            );
-
-          }
-
+          this.remotes.set(id, remote);
         }
 
-        if (remote) {
+        remote.userData.username = presence.username || "Player";
+        remote.userData.level = presence.level || 1;
 
-          remote.userData.username = presence.username;
-
-          remote.userData.level = presence.level;
-
-          remote.userData.skin = presence.skin;
-
+        if (presence.skin) {
+          this.setRemoteSkin(remote, presence.skin);
         }
-
       }
-
     }
 
-    // Hapus hanya pemain yang benar-benar keluar
     for (const [id, remote] of this.remotes) {
-
       if (!active.has(id)) {
-
         if (remote.parent) {
           remote.parent.remove(remote);
         }
 
         this.remotes.delete(id);
-
       }
-
     }
 
     this.players = active;
 
-    this.onPlayersChange([
-      ...active.values()
-    ]);
-
+    this.onPlayersChange([...active.values()]);
   }
 
-  // ======================================
-  // MENERIMA POSISI
-  // ======================================
+  // ========================================
+  // CUSTOM KARAKTER PEMAIN LAIN
+  // ========================================
+
+  setRemoteSkin(remote, skin) {
+    if (!remote || !skin) return;
+
+    const oldSkin = remote.userData.skinJSON || "";
+    const newSkin = JSON.stringify(skin);
+
+    if (oldSkin === newSkin) return;
+
+    remote.userData.skin = skin;
+    remote.userData.skinJSON = newSkin;
+
+    this.applyRemoteCustomization(remote, skin);
+  }
+
+  // ========================================
+  // MENERIMA POSISI PEMAIN
+  // ========================================
 
   receivePlayerState(data) {
-
     if (!data || !data.playerId) return;
-
     if (data.playerId === this.clientId) return;
 
     let remote = this.remotes.get(data.playerId);
 
     if (!remote) {
-
       remote = this.createRemotePlayer(data);
 
-      if (!remote) return;
-
       remote.userData.playerId = data.playerId;
-
-      remote.userData.targetPosition =
-        new THREE.Vector3(0, 0, 0);
-
+      remote.userData.username = data.username || "Player";
+      remote.userData.targetPosition = new THREE.Vector3();
       remote.userData.targetRotation = 0;
 
       this.remotes.set(data.playerId, remote);
-
     }
 
-    const position = data.position;
+    remote.userData.username = data.username || "Player";
+    remote.userData.level = data.level || 1;
 
-    if (
-      position &&
-      Number.isFinite(position.x) &&
-      Number.isFinite(position.y) &&
-      Number.isFinite(position.z)
-    ) {
-
-            remote.userData.targetPosition.set(
-        position.x,
-        position.y,
-        position.z
+    if (data.position) {
+      remote.userData.targetPosition.set(
+        data.position.x || 0,
+        data.position.y || 0,
+        data.position.z || 0
       );
 
       if (!remote.userData.hasReceivedPosition) {
-
-        remote.position.copy(
-          remote.userData.targetPosition
-        );
-
+        remote.position.copy(remote.userData.targetPosition);
         remote.userData.hasReceivedPosition = true;
-
       }
-
     }
 
-    if (Number.isFinite(data.rotation)) {
-
+    if (typeof data.rotation === "number") {
       remote.userData.targetRotation = data.rotation;
-
     }
 
     remote.userData.moving = !!data.moving;
-
     remote.userData.attacking = !!data.attacking;
 
-    remote.userData.level = data.level || 1;
-
-    remote.userData.skin = data.skin || {};
-
+    if (data.skin) {
+      this.setRemoteSkin(remote, data.skin);
+    }
   }
 
-  // ======================================
-  // KIRIM POSISI PEMAIN
-  // ======================================
+  // ========================================
+  // KIRIM POSISI DAN CUSTOM
+  // ========================================
 
   sendState() {
-
     if (!this.connected || !this.channel) return;
 
     const now = performance.now();
@@ -392,22 +317,19 @@ export class MultiplayerClient {
 
     this.lastSend = now;
 
-    const state = this.getState();
+    const state = this.getState() || {};
+
+    if (state.skin) {
+      this.skin = state.skin;
+    }
 
     this.channel.send({
-
       type: "broadcast",
-
       event: "player_state",
-
       payload: {
-
         playerId: this.clientId,
-
         username: this.username,
-
         level: this.level,
-
         skin: this.skin,
 
         position: state.position || {
@@ -417,96 +339,102 @@ export class MultiplayerClient {
         },
 
         rotation: state.rotation || 0,
-
         moving: !!state.moving,
-
         attacking: !!state.attacking
-
       }
-
+    }).catch(error => {
+      this.onError(error);
     });
-
   }
 
-  // ======================================
-  // ANIMASI PEMAIN LAIN
-  // ======================================
+  // ========================================
+  // PERBARUI CUSTOM PEMAIN SENDIRI
+  // ========================================
 
-  updateRemotePlayers(delta) {
-
-    for (const remote of this.remotes.values()) {
-
-      const target = remote.userData.targetPosition;
-
-      if (!target) continue;
-
-      // Interpolasi agar gerakan halus
-      const smooth = 1 - Math.exp(-12 * delta);
-
-      remote.position.lerp(target, smooth);
-
-      const current = remote.rotation.y;
-
-      const targetRotation =
-        remote.userData.targetRotation || 0;
-
-      const difference = Math.atan2(
-        Math.sin(targetRotation - current),
-        Math.cos(targetRotation - current)
-      );
-
-      remote.rotation.y += difference * smooth;
-
-    }
-
-  }
-
-  // ======================================
-  // UPDATE SKIN
-  // ======================================
-
-  updateSkin(skin) {
-
+  async updateSkin(skin) {
     this.skin = skin || {};
 
+    if (!this.connected || !this.channel) return;
+
+    try {
+      await this.channel.track({
+        playerId: this.clientId,
+        username: this.username,
+        level: this.level,
+        skin: this.skin,
+        joinedAt: Date.now()
+      });
+    } catch (error) {
+      this.onError(error);
+    }
   }
+
+  // ========================================
+  // UPDATE LEVEL
+  // ========================================
 
   updateLevel(level) {
-
     this.level = level || 1;
-
   }
 
-  // ======================================
-  // KELUAR SERVER
-  // ======================================
+  // ========================================
+  // GERAKAN PEMAIN LAIN
+  // ========================================
+
+  updateRemotePlayers(delta) {
+    for (const remote of this.remotes.values()) {
+      const data = remote.userData;
+
+      if (data.targetPosition) {
+        remote.position.lerp(
+          data.targetPosition,
+          Math.min(delta * 12, 1)
+        );
+      }
+
+      if (typeof data.targetRotation === "number") {
+        let difference =
+          data.targetRotation - remote.rotation.y;
+
+        while (difference > Math.PI) difference -= Math.PI * 2;
+        while (difference < -Math.PI) difference += Math.PI * 2;
+
+        remote.rotation.y += difference * Math.min(delta * 12, 1);
+      }
+    }
+  }
+
+  // ========================================
+  // KELUAR DARI SERVER
+  // ========================================
 
   async disconnect() {
+    if (this.channel) {
+      try {
+        if (this.connected) {
+          await this.channel.untrack();
+        }
 
-    if (!this.channel) return;
+        await this.channel.unsubscribe();
+      } catch (error) {
+        this.onError(error);
+      }
+    }
 
+    this.channel = null;
     this.connected = false;
     this.joined = false;
 
-    await this.channel.untrack();
-
-    await this.channel.unsubscribe();
-
-    this.channel = null;
-
     for (const remote of this.remotes.values()) {
-
       if (remote.parent) {
         remote.parent.remove(remote);
       }
-
     }
 
     this.remotes.clear();
     this.players.clear();
 
+    this.onPlayersChange([]);
     this.onConnectionChange("disconnected");
-
   }
-
 }
