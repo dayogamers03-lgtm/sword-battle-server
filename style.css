@@ -1,7 +1,8 @@
-/* =================================
+
+/* ========================================
    CHIBI KINGDOM PVP
    STYLE UTAMA
-================================= */
+======================================== */
 
 * {
   box-sizing: border-box;
@@ -15,147 +16,223 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
+  font-family: Arial, sans-serif;
   background: #101827;
   color: white;
-  font-family: Arial, sans-serif;
-  user-select: none;
-  touch-action: none;
+  touch-action: manipulation;
 }
 
 button,
 input {
-  font: inherit;
+  font-family: inherit;
 }
 
 button {
   border: none;
-  border-radius: 12px;
-  padding: 13px 18px;
-  color: white;
-  background: linear-gradient(135deg, #2787ed, #1454a8);
-  font-weight: bold;
   cursor: pointer;
+  color: white;
+  font-weight: bold;
+  background: linear-gradient(135deg, #2879d8, #174a9a);
+  border-radius: 10px;
+  padding: 12px 18px;
 }
 
 button:active {
-  transform: scale(.95);
+  transform: scale(0.96);
+  filter: brightness(1.2);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 input {
-  border: 1px solid #52677d;
-  border-radius: 10px;
-  padding: 13px;
-  background: #1d3045;
+  border: 1px solid #52647c;
+  border-radius: 9px;
+  padding: 12px;
+  background: #18283d;
   color: white;
   outline: none;
 }
 
 input::placeholder {
-  color: #a9b7c6;
+  color: #a9b7c9;
 }
 
 [hidden] {
   display: none !important;
 }
 
-/* LOADING */
+/* ========================================
+   LOADING
+======================================== */
 
 #loadingScreen {
   position: fixed;
   inset: 0;
   z-index: 1000;
-  background: #101827;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   align-items: center;
+  justify-content: center;
   gap: 15px;
-}
-
-#loadingScreen h1 {
-  color: #ffd36b;
-  font-size: 27px;
+  background: #101827;
   text-align: center;
 }
 
-/* USERNAME */
+#loadingScreen h1 {
+  color: #62b8ff;
+}
+
+/* ========================================
+   USERNAME
+======================================== */
 
 #usernameScreen {
   position: fixed;
   inset: 0;
   z-index: 100;
-  background:
-    radial-gradient(circle at top, #294d73, #101827 75%);
   display: flex;
   flex-direction: column;
-  align-items: center;
   justify-content: center;
+  align-items: center;
   gap: 18px;
   padding: 25px;
+  background:
+    radial-gradient(circle at top, #315b89, transparent 55%),
+    #101827;
 }
 
 #usernameScreen h1 {
-  color: #ffd36b;
-  font-size: 29px;
   text-align: center;
+  color: #70c5ff;
+  font-size: 30px;
+  text-shadow: 0 3px 12px #0008;
 }
 
 #usernameInput {
-  width: 100%;
-  max-width: 320px;
+  width: min(300px, 90%);
   text-align: center;
 }
 
 #startButton {
-  width: 100%;
-  max-width: 320px;
+  width: min(300px, 90%);
+  padding: 15px;
 }
 
-/* MENU */
+/* ========================================
+   MENU UTAMA
+======================================== */
 
 #menuScreen {
   position: fixed;
   inset: 0;
   z-index: 50;
-  overflow-y: auto;
-  background:
-    linear-gradient(180deg, #193c5b, #101827);
-  padding: 35px 20px;
   display: flex;
   flex-direction: column;
-  align-items: center;
   justify-content: center;
+  align-items: center;
   gap: 13px;
+  padding: 20px;
+  overflow-y: auto;
+  background:
+    radial-gradient(circle at 50% 15%, #376d9f, transparent 55%),
+    linear-gradient(145deg, #101827, #1d3653);
 }
 
 #menuScreen h1 {
-  color: #ffd36b;
-  font-size: 28px;
+  font-size: clamp(25px, 7vw, 40px);
   text-align: center;
-  margin-bottom: 20px;
+  color: #75caff;
+  margin-bottom: 22px;
+  text-shadow: 0 4px 12px #0009;
 }
 
 #menuScreen button {
-  width: 100%;
-  max-width: 340px;
-  min-height: 48px;
+  width: min(290px, 90%);
+  min-height: 47px;
+  font-size: 14px;
 }
 
-/* GAME */
+/* ========================================
+   FEATURE SCREEN
+======================================== */
+
+#featureScreen {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 16px;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+  overflow: hidden;
+  background: linear-gradient(145deg, #101827, #1d3653);
+}
+
+#featureTitle {
+  width: 100%;
+  text-align: center;
+  color: #78caff;
+  font-size: 23px;
+  padding: 10px 0 15px;
+  flex-shrink: 0;
+}
+
+#featureContent {
+  width: 100%;
+  max-width: 700px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 10px;
+  border-radius: 14px;
+  background: #18283d;
+  border: 1px solid #344d6b;
+  scrollbar-width: thin;
+}
+
+#featureContent h2,
+#featureContent h3 {
+  margin: 12px 0;
+  color: #8bcfff;
+}
+
+#featureContent p {
+  margin: 10px 0;
+  line-height: 1.5;
+  color: #d3dfed;
+}
+
+#featureContent > button {
+  margin: 8px 0;
+}
+
+#featureBackButton {
+  flex-shrink: 0;
+  width: min(300px, 100%);
+  margin-top: 12px;
+}
+
+/* ========================================
+   GAME SCREEN
+======================================== */
 
 #gameScreen {
   position: fixed;
   inset: 0;
+  z-index: 10;
   overflow: hidden;
-  background: #87b9e8;
+  background: #83c9ff;
 }
 
 #gameCanvas {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 1;
+  overflow: hidden;
 }
 
 #gameCanvas canvas {
@@ -165,219 +242,367 @@ input::placeholder {
   touch-action: none;
 }
 
-/* PLAYER INFO */
+/* ========================================
+   INFO PEMAIN
+======================================== */
 
 #playerInfo {
   position: absolute;
-  z-index: 5;
-  top: 10px;
-  left: 10px;
-  padding: 9px 13px;
-  border-radius: 10px;
-  background: #0009;
-  font-size: 12px;
+  top: 12px;
+  left: 12px;
+  z-index: 20;
+  color: white;
+  text-shadow: 0 2px 5px #000;
   pointer-events: none;
 }
 
-/* CHAT */
+/* ========================================
+   TOMBOL ATAS
+======================================== */
+
+#gameTopButtons {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: 12px;
+  z-index: 30;
+}
+
+#pauseButton {
+  min-width: 90px;
+  padding: 10px 14px;
+  background: #15283dcc;
+  border: 1px solid #ffffff66;
+}
+
+/* ========================================
+   PAUSE MENU
+======================================== */
+
+#pauseMenu {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 15px;
+  background: #000a;
+  backdrop-filter: blur(5px);
+}
+
+#pauseMenu h2 {
+  margin-bottom: 12px;
+  font-size: 28px;
+}
+
+#pauseMenu button {
+  width: 190px;
+  min-height: 45px;
+}
+
+/* ========================================
+   CHAT
+======================================== */
 
 #chatPanel {
   position: absolute;
-  z-index: 20;
+  top: 65px;
   left: 10px;
-  bottom: 115px;
-  width: min(270px, 70vw);
+  z-index: 25;
+  width: min(230px, 55vw);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
   pointer-events: auto;
 }
 
 #chatMessages {
-  max-height: 125px;
+  max-height: 100px;
   overflow-y: auto;
-  padding: 8px;
-  margin-bottom: 5px;
-  border-radius: 9px;
-  background: #0008;
-  font-size: 12px;
+  padding: 7px;
+  border-radius: 8px;
+  background: #0006;
+  color: white;
+  font-size: 11px;
   overflow-wrap: anywhere;
 }
 
 #chatInput {
-  width: 68%;
+  width: 100%;
   min-width: 0;
-  padding: 9px;
+  padding: 8px;
   font-size: 12px;
 }
 
 #chatSend {
-  padding: 10px;
+  padding: 8px;
   font-size: 11px;
 }
 
-/* MOBILE CONTROLS */
+/* ========================================
+   KONTROL MOBILE
+======================================== */
 
 #mobileControls {
   position: absolute;
   inset: 0;
-  z-index: 10;
+  z-index: 40;
   pointer-events: none;
 }
 
 #joystick {
   position: absolute;
-  left: 25px;
-  bottom: 25px;
-  width: 115px;
-  height: 115px;
+  left: 22px;
+  bottom: max(28px, env(safe-area-inset-bottom));
+  width: 110px;
+  height: 110px;
   border-radius: 50%;
-  border: 3px solid #ffffff66;
-  background: #ffffff25;
+  border: 3px solid #ffffff99;
+  background: #172b4380;
+  box-shadow: 0 4px 14px #0005;
   pointer-events: auto;
   touch-action: none;
 }
 
 #joystick::after {
-  content: "";
-  position: absolute;
-  width: 45px;
-  height: 45px;
-  top: 32px;
-  left: 32px;
-  border-radius: 50%;
-  background: #ffffff99;
-  border: 2px solid white;
+  display: none;
 }
 
-#mobileControls button {
+#jumpButton,
+#attackButton,
+#cameraButton {
   position: absolute;
-  width: 65px;
-  height: 65px;
-  border-radius: 50%;
-  background: #173c65bb;
-  border: 2px solid #ffffff88;
-  font-size: 10px;
-  padding: 5px;
   pointer-events: auto;
   touch-action: none;
+  border-radius: 50%;
+  border: 2px solid #ffffffaa;
+  box-shadow: 0 4px 12px #0007;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  user-select: none;
 }
 
 #jumpButton {
+  width: 75px;
+  height: 75px;
   right: 25px;
-  bottom: 35px;
+  bottom: max(35px, env(safe-area-inset-bottom));
+  background: #2389e9dd;
+  font-size: 12px;
 }
 
 #attackButton {
-  right: 100px;
-  bottom: 115px;
-  background: #b32c36bb !important;
+  width: 85px;
+  height: 85px;
+  right: 105px;
+  bottom: max(105px, calc(env(safe-area-inset-bottom) + 80px));
+  background: #d94343dd;
+  font-size: 13px;
 }
 
 #cameraButton {
+  width: 48px;
+  height: 48px;
   right: 25px;
-  bottom: 190px;
+  bottom: max(125px, calc(env(safe-area-inset-bottom) + 110px));
+  background: #343f54dd;
+  font-size: 10px;
 }
 
-/* LANDSCAPE */
+/* ========================================
+   CUSTOM KARAKTER
+======================================== */
 
-@media (orientation: landscape) {
+.custom-layout {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  padding-bottom: 20px;
+}
+
+.custom-preview {
+  position: relative;
+  width: 100%;
+  height: 280px;
+  min-height: 240px;
+  overflow: hidden;
+  border: 2px solid #52769b;
+  border-radius: 15px;
+  background: #263e59;
+}
+
+#customPreviewCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.custom-preview-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 10px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: bold;
+  letter-spacing: 2px;
+  background: #071525bb;
+  pointer-events: none;
+}
+
+.custom-section {
+  width: 100%;
+  padding: 14px;
+  border-radius: 12px;
+  background: #223a55;
+  border: 1px solid #3b5877;
+}
+
+.custom-section h3 {
+  color: #8bcfff;
+  font-size: 15px;
+  margin-bottom: 12px;
+}
+
+.custom-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.custom-option {
+  min-width: 0;
+  min-height: 43px;
+  padding: 9px 6px;
+  font-size: 11px;
+  line-height: 1.3;
+  border: 2px solid transparent;
+  background: #344c69;
+  overflow-wrap: anywhere;
+}
+
+.custom-option.selected {
+  border-color: #65d5ff;
+  background: linear-gradient(135deg, #167bd1, #15509a);
+  box-shadow: 0 0 10px #36baff55;
+}
+
+.custom-colors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.custom-color-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border-radius: 9px;
+  background: #172c43;
+  color: white;
+  font-size: 12px;
+}
+
+.custom-color-item input[type="color"] {
+  display: block;
+  width: 100%;
+  height: 42px;
+  padding: 3px;
+  border: 1px solid #71869d;
+  border-radius: 7px;
+  background: #263e59;
+  cursor: pointer;
+}
+
+.custom-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  width: 100%;
+  padding: 10px 0;
+  background: #18283d;
+}
+
+.custom-actions button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 4px;
+  font-size: 11px;
+}
+
+#resetCustomButton {
+  background: #596579;
+}
+
+#cancelCustomButton {
+  background: #a13d49;
+}
+
+#saveCustomButton {
+  background: linear-gradient(135deg, #12a66a, #087447);
+}
+
+/* ========================================
+   RESPONSIVE
+======================================== */
+
+@media (min-width: 600px) {
+  #featureContent {
+    padding: 18px;
+  }
+
+  .custom-preview {
+    height: 340px;
+  }
+
+  .custom-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .custom-colors {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 380px) {
   #joystick {
-    left: 30px;
-    bottom: 25px;
-  }
-
-  #chatPanel {
-    bottom: 15px;
-  }
-
-  #attackButton {
-    right: 110px;
-    bottom: 100px;
+    width: 95px;
+    height: 95px;
+    left: 14px;
   }
 
   #jumpButton {
-    right: 25px;
-    bottom: 25px;
+    width: 65px;
+    height: 65px;
+    right: 15px;
   }
-}
-/* CHAT DIPINDAHKAN KE ATAS */
-#chatPanel {
-  position: absolute;
-  top: 12px;
-  bottom: auto;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(280px, 48vw);
-  max-height: 150px;
-  z-index: 20;
-  background: rgba(0, 0, 0, 0.55);
-  border-radius: 12px;
-  padding: 8px;
-}
 
-#chatMessages {
-  max-height: 75px;
-  overflow-y: auto;
-}
+  #attackButton {
+    width: 72px;
+    height: 72px;
+    right: 85px;
+  }
 
-/* TOMBOL PAUSE DAN HOME */
-#gameTopButtons {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 30;
-  display: flex;
-  gap: 8px;
-}
+  #cameraButton {
+    right: 15px;
+  }
 
-#gameTopButtons button {
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: #263b59;
-  color: white;
-  font-weight: bold;
-}
-#pauseMenu {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 230px;
-  padding: 22px;
-  background: rgba(12, 22, 40, 0.96);
-  border: 2px solid #6685b5;
-  border-radius: 18px;
-  z-index: 100;
-  text-align: center;
-}
-
-#pauseMenu h2 {
-  color: white;
-  margin-top: 0;
-}
-
-#pauseMenu button {
-  display: block;
-  width: 100%;
-  padding: 13px;
-  margin-top: 12px;
-  border-radius: 10px;
-  color: white;
-  background: #285b91;
-  font-weight: bold;
-}
-
-#pauseMenu[hidden] {
-  display: none;
-}
-/* MULTI-TOUCH ANDROID */
-#mobileControls,
-#joystick,
-#mobileControls button {
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-}
-
-#mobileControls button {
-  pointer-events: auto;
+  .custom-actions button {
+    font-size: 10px;
+  }
 }
