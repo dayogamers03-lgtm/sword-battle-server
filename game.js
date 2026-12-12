@@ -309,7 +309,7 @@ function installGameStyles() {
 
 function initializeUsername() {
   const input = document.getElementById("usernameInput");
-  const button = document.getElementById("usernameButton");
+  const button = document.getElementById("startButton");
 
   if (input) input.value = username;
 
@@ -323,7 +323,12 @@ function initializeUsername() {
       }
 
       username = value.substring(0, 16);
-      localStorage.setItem("chibi_username", username);
+
+      try {
+        localStorage.setItem("chibi_username", username);
+      } catch (error) {
+        console.warn("Gagal menyimpan username:", error);
+      }
 
       const screen = document.getElementById("usernameScreen");
       if (screen) screen.style.display = "none";
@@ -333,12 +338,6 @@ function initializeUsername() {
     };
   }
 }
-
-function refreshMovementInput() {
-  moveX = clamp(joystickX + keyboardX, -1, 1);
-  moveY = clamp(joystickY + keyboardY, -1, 1);
-}
-
 // ============================================
 // WEAPONS
 // ============================================
