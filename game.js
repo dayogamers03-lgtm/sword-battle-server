@@ -12,16 +12,16 @@ console.log("CHIBI KINGDOM PVP STARTED");
 // VARIABEL UTAMA
 // ========================================
 
-let scene;
-let camera;
-let renderer;
-let player;
-let animationId;
+let scene, camera, renderer, player, animationId;
 let multiplayer = null;
-let username = "Player";
+let username = localStorage.getItem("chibiUsername") || "Player";
 
 let moveX = 0;
 let moveY = 0;
+let joystickX = 0;
+let joystickY = 0;
+let keyboardX = 0;
+let keyboardY = 0;
 
 let cameraYaw = 0;
 let cameraPitch = 0.28;
@@ -34,10 +34,19 @@ let isSalto = false;
 let saltoProgress = 0;
 
 const jumpDoubleTapTime = 350;
-const saltoDuration = 0.42;
+const saltoDuration = 0.65;
 
 let isPaused = false;
+let isMultiplayerMode = false;
 let clock = new THREE.Clock();
+
+let coins = Number(localStorage.getItem("chibiCoins") || 500);
+let inventory = JSON.parse(localStorage.getItem("chibiInventory") || '{"sword":true,"shield":false}');
+let weaponType = "sword";
+let hasShield = !!inventory.shield;
+let isDefending = false;
+let playerHealth = 100;
+let maxHealth = 100;
 
 const world = {
   size: 1000,
@@ -45,6 +54,14 @@ const world = {
 };
 
 const clouds = [];
+const bots = [];
+const chatBubbles = [];
+const riverObjects = [];
+
+let chatPanel;
+let chatMessages;
+let chatInput;
+let chatSend;
 
 // ========================================
 // CUSTOM KARAKTER
@@ -56,7 +73,6 @@ const defaultCustomization = {
   feet: "#252b39",
 
   accessories: {
-    wings: "none",
     armor: "none",
     backpack: "none",
     mask: "none",
@@ -64,7 +80,6 @@ const defaultCustomization = {
   },
 
   accessoryColors: {
-    wings: "#e8f4ff",
     armor: "#d5d9e0",
     backpack: "#8b552d",
     mask: "#252b39",
@@ -76,11 +91,132 @@ let customization = JSON.parse(
   localStorage.getItem("chibiCustomization") || "null"
 ) || JSON.parse(JSON.stringify(defaultCustomization));
 
+if (customization.accessories?.wings) {
+  delete customization.accessories.wings;
+}
+
+customization.accessories ||= {};
+customization.accessoryColors ||= {};
+
+for (const type of ["armor", "backpack", "mask", "hat"]) {
+  if (!customization.accessories[type]) {
+    customization.accessories[type] = "none";
+  }
+}
+
 let previewScene = null;
 let previewCamera = null;
 let previewRenderer = null;
 let previewCharacter = null;
 let previewAnimationId = null;
+
+// ========================================
+// TAMBAHAN STYLE HUD
+// ========================================
+
+function installGameStyles() {
+  if (document.getElementById("chibiRuntimeStyles")) return;
+
+  const style = document.createElement("style");
+  style.id = "chibiRuntimeStyles";
+
+  style.textContent = `
+    #chatPanel {
+      position: fixed !important;
+      top: 12px !important;
+      left: 12px !important;
+      width: min(260px, 58vw) !important;
+      max-height: 150px !important;
+      z-index: 40 !important;
+      background: rgba(15,30,48,.48) !important;
+      border: 1px solid rgba(255,255,255,.18) !important;
+      border-radius: 12px !important;
+      padding: 7px !important;
+      box-sizing: border-box !important;
+    }
+
+    #chatMessages {
+      max-height: 55px !important;
+      overflow-y: auto !important;
+      color: white !important;
+      font-size: 12px !important;
+      text-shadow: 0 1px 3px #000 !important;
+    }
+
+    #chatInput {
+      width: 100% !important;
+      box-sizing: border-box !important;
+      min-height: 34px !important;
+    }
+
+    #chatSend {
+      width: 100% !important;
+      min-height: 34px !important;
+      margin-top: 5px !important;
+    }
+
+    #usernameScreen {
+      background: transparent !important;
+    }
+
+    .chibi-health-ui {
+      width: 100%;
+      height: 7px;
+      margin-top: 4px;
+      border-radius: 10px;
+      background: #252525;
+      overflow: hidden;
+    }
+
+    .chibi-health-fill {
+      height: 100%;
+      width: 100%;
+      background: #35e45c;
+      border-radius: 10px;
+    }
+
+    #defendButton {
+      position: fixed;
+      right: 135px;
+      bottom: 115px;
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+      border: 4px solid #d7e9ff;
+      color: white;
+      background: #3479bd;
+      font-weight: bold;
+      z-index: 25;
+      box-shadow: 0 4px 12px #0006;
+      touch-action: none;
+    }
+
+    #defendButton:active {
+      background: #174b82;
+      transform: scale(.94);
+    }
+
+    #chibiGameInfo {
+      position: fixed;
+      top: 8px;
+      right: 12px;
+      z-index: 39;
+      color: white;
+      font-size: 12px;
+      text-shadow: 0 1px 4px #000;
+      pointer-events: none;
+    }
+
+    .chibi-chat-line {
+      margin: 3px 0;
+      overflow-wrap: anywhere;
+    }
+  `;
+
+  document.head.appendChild(style);
+}
+
+installGameStyles();
 
 // ========================================
 // UI
@@ -93,215 +229,306 @@ const gameScreen = document.getElementById("gameScreen");
 
 if (loadingScreen) loadingScreen.hidden = true;
 
-const savedUsername = localStorage.getItem("chibiUsername");
-
-if (savedUsername) {
-  username = savedUsername;
-  usernameScreen.hidden = true;
-  menuScreen.hidden = false;
+if (localStorage.getItem("chibiUsername")) {
+  if (usernameScreen) usernameScreen.hidden = true;
+  if (menuScreen) menuScreen.hidden = false;
 } else {
-  usernameScreen.hidden = false;
-  menuScreen.hidden = true;
+  if (usernameScreen) usernameScreen.hidden = false;
+  if (menuScreen) menuScreen.hidden = true;
 }
 
 // ========================================
 // USERNAME
 // ========================================
 
-document.getElementById("startButton").onclick = () => {
-  const input = document.getElementById("usernameInput");
-  const name = input.value.trim();
+const startButton = document.getElementById("startButton");
 
-  if (name.length < 3) {
-    alert("Username minimal 3 karakter!");
-    return;
-  }
+if (startButton) {
+  startButton.onclick = () => {
+    const input = document.getElementById("usernameInput");
+    const name = input?.value.trim() || "";
 
-  if (name.length > 16) {
-    alert("Username maksimal 16 karakter!");
-    return;
-  }
-
-  username = name;
-
-  localStorage.setItem("chibiUsername", username);
-
-  usernameScreen.hidden = true;
-  menuScreen.hidden = false;
-
-  console.log("Username:", username);
-};
-
-// ========================================
-// TOMBOL PLAY
-// ========================================
-
-document.getElementById("playButton").onclick = async () => {
-  menuScreen.hidden = true;
-  gameScreen.hidden = false;
-
-  if (!renderer) {
-    initGame();
-  } else {
-    isPaused = false;
-    document.getElementById("pauseButton").textContent = "PAUSE";
-    clock.start();
-    animate();
-  }
-
-  resizeGame();
-
-  try {
-    const joined = await multiplayer.connect();
-
-    if (!joined) {
-      alert("Server penuh! Silakan coba server lain.");
+    if (name.length < 3) {
+      alert("Username minimal 3 karakter!");
+      return;
     }
-  } catch (error) {
-    console.error("Multiplayer error:", error);
-    alert("Gagal terhubung ke server. Periksa koneksi internet.");
-  }
-};
+
+    if (name.length > 16) {
+      alert("Username maksimal 16 karakter!");
+      return;
+    }
+
+    username = name;
+    localStorage.setItem("chibiUsername", username);
+
+    if (usernameScreen) usernameScreen.hidden = true;
+    if (menuScreen) menuScreen.hidden = false;
+  };
+}
 
 // ========================================
-// SISTEM AKSESORI KARAKTER
+// UPDATE INPUT
+// ========================================
+
+function refreshMovementInput() {
+  moveX = THREE.MathUtils.clamp(joystickX + keyboardX, -1, 1);
+  moveY = THREE.MathUtils.clamp(joystickY + keyboardY, -1, 1);
+}
+
+// ========================================
+// SENJATA KARAKTER
+// ========================================
+
+function createSword(character) {
+  const hand = character.userData.rightArm;
+  if (!hand) return;
+
+  const sword = new THREE.Group();
+
+  const blade = new THREE.Mesh(
+    new THREE.BoxGeometry(0.11, 0.85, 0.045),
+    new THREE.MeshStandardMaterial({
+      color: 0xdceaff,
+      metalness: 0.85,
+      roughness: 0.2
+    })
+  );
+
+  blade.position.y = -0.9;
+  sword.add(blade);
+
+  const guard = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.09, 0.12),
+    new THREE.MeshStandardMaterial({
+      color: 0xd69b32,
+      metalness: 0.7
+    })
+  );
+
+  guard.position.y = -0.48;
+  sword.add(guard);
+
+  const handle = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.055, 0.055, 0.35, 8),
+    new THREE.MeshStandardMaterial({ color: 0x59351d })
+  );
+
+  handle.position.y = -0.27;
+  sword.add(handle);
+
+  sword.rotation.x = -0.25;
+  sword.position.set(0, -0.45, 0.1);
+
+  hand.add(sword);
+  character.userData.sword = sword;
+}
+
+function createShield(character) {
+  const hand = character.userData.leftArm;
+  if (!hand) return;
+
+  const shield = new THREE.Group();
+
+  const plate = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.42, 0.42, 0.13, 8),
+    new THREE.MeshStandardMaterial({
+      color: 0x3679bd,
+      metalness: 0.55,
+      roughness: 0.35
+    })
+  );
+
+  plate.rotation.x = Math.PI / 2;
+  shield.add(plate);
+
+  const center = new THREE.Mesh(
+    new THREE.SphereGeometry(0.13, 12, 12),
+    new THREE.MeshStandardMaterial({
+      color: 0xffd45b,
+      metalness: 0.7
+    })
+  );
+
+  center.position.z = 0.09;
+  shield.add(center);
+
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.39, 0.045, 8, 24),
+    new THREE.MeshStandardMaterial({
+      color: 0xd8e5f2,
+      metalness: 0.8
+    })
+  );
+
+  rim.position.z = 0.07;
+  shield.add(rim);
+
+  shield.position.set(0, -0.38, 0.18);
+  shield.rotation.x = -0.1;
+
+  hand.add(shield);
+  character.userData.shield = shield;
+}
+
+function equipCharacter(character) {
+  if (!character) return;
+
+  if (character.userData.sword) {
+    character.userData.sword.visible = weaponType === "sword";
+  }
+
+  if (character.userData.shield) {
+    character.userData.shield.visible =
+      hasShield && character === player;
+  }
+}
+
+// ========================================
+// SISTEM AKSESORI
 // ========================================
 
 function addAccessory(character, type, model, color) {
-
   const root = character.userData.accessoryRoot;
-
   if (!root || model === "none") return;
 
   const group = new THREE.Group();
 
   const material = new THREE.MeshStandardMaterial({
-    color,
-    roughness: 0.55,
-    metalness: type === "armor" ? 0.4 : 0.1
+    color: color || "#d5d9e0",
+    roughness: 0.5,
+    metalness: type === "armor" ? 0.55 : 0.12
   });
 
   const dark = new THREE.MeshStandardMaterial({
-    color: 0x17131b,
-    roughness: 0.85
+    color: 0x20232b,
+    roughness: 0.8
   });
 
   const gold = new THREE.MeshStandardMaterial({
     color: 0xffd34e,
-    metalness: 0.6,
-    roughness: 0.3
+    metalness: 0.7,
+    roughness: 0.25
   });
 
   function mesh(geometry, mat, x, y, z, sx = 1, sy = 1, sz = 1) {
-
     const obj = new THREE.Mesh(geometry, mat);
-
     obj.position.set(x, y, z);
     obj.scale.set(sx, sy, sz);
-
     obj.castShadow = true;
     obj.receiveShadow = true;
-
     group.add(obj);
-
     return obj;
   }
 
   // ========================================
-  // SAYAP
-  // ========================================
-
-  if (type === "wings") {
-
-    for (const side of [-1, 1]) {
-
-      if (model === "angel") {
-
-        for (let i = 0; i < 5; i++) {
-
-          const feather = mesh(
-            new THREE.SphereGeometry(0.2, 10, 10),
-            material,
-            side * (0.55 + i * 0.1),
-            0.25 - i * 0.18,
-            -0.35,
-            1,
-            1.8,
-            0.35
-          );
-
-          feather.rotation.z = side * -0.5;
-        }
-      }
-
-      if (model === "dragon" || model === "demon") {
-
-        const wing = mesh(
-          new THREE.SphereGeometry(0.5, 12, 12),
-          material,
-          side * 0.75,
-          0.15,
-          -0.3,
-          1.3,
-          0.9,
-          0.12
-        );
-
-        wing.rotation.z = side * -0.4;
-
-        for (let i = 0; i < 3; i++) {
-
-          const spike = mesh(
-            new THREE.ConeGeometry(0.1, 0.65, 7),
-            model === "demon" ? dark : material,
-            side * (0.55 + i * 0.2),
-            0.4 - i * 0.12,
-            -0.3
-          );
-
-          spike.rotation.z = side * -1;
-        }
-      }
-    }
-  }
-
-  // ========================================
-  // ARMOR
+  // ARMOR LENGKAP
   // ========================================
 
   if (type === "armor") {
+    const armorMat = model === "gold" ? gold : material;
 
+    // Pelindung dada
     mesh(
-      new THREE.BoxGeometry(1.05, 0.85, 0.35),
-      model === "gold" ? gold : material,
+      new THREE.CapsuleGeometry(0.53, 0.55, 4, 12),
+      armorMat,
       0,
-      -0.12,
-      0.2
+      -0.1,
+      0.39,
+      1.02,
+      0.9,
+      0.55
     );
 
-    for (const side of [-1, 1]) {
+    // Pelat dada depan
+    mesh(
+      new THREE.BoxGeometry(0.72, 0.48, 0.12),
+      armorMat,
+      0,
+      -0.08,
+      0.65
+    );
 
+    // Pelindung bahu
+    for (const side of [-1, 1]) {
       mesh(
-        new THREE.SphereGeometry(0.28, 12, 12),
-        model === "gold" ? gold : material,
-        side * 0.58,
-        0.18,
-        0.05,
-        1,
+        new THREE.SphereGeometry(0.3, 14, 12),
+        armorMat,
+        side * 0.62,
+        0.25,
+        0.08,
+        1.15,
         0.8,
-        0.8
+        1
+      );
+
+      // Pelindung lengan
+      mesh(
+        new THREE.CapsuleGeometry(0.19, 0.28, 4, 8),
+        armorMat,
+        side * 0.7,
+        -0.35,
+        0.1,
+        1,
+        1,
+        1
+      );
+
+      // Pelindung sisi badan
+      mesh(
+        new THREE.BoxGeometry(0.13, 0.5, 0.3),
+        armorMat,
+        side * 0.48,
+        -0.45,
+        0.2
       );
     }
 
-    if (model === "knight") {
+    // Sabuk
+    mesh(
+      new THREE.BoxGeometry(0.85, 0.13, 0.48),
+      dark,
+      0,
+      -0.62,
+      0.12
+    );
 
+    mesh(
+      new THREE.BoxGeometry(0.18, 0.18, 0.08),
+      gold,
+      0,
+      -0.62,
+      0.38
+    );
+
+    // Hiasan berbeda
+    if (model === "knight" || model === "royal") {
       mesh(
-        new THREE.BoxGeometry(0.18, 0.75, 0.08),
+        new THREE.BoxGeometry(0.12, 0.55, 0.06),
         gold,
         0,
-        -0.12,
-        0.42
+        -0.05,
+        0.73
       );
+
+      mesh(
+        new THREE.SphereGeometry(0.1, 10, 10),
+        gold,
+        0,
+        0.28,
+        0.72
+      );
+    }
+
+    if (model === "samurai") {
+      for (let i = 0; i < 3; i++) {
+        mesh(
+          new THREE.BoxGeometry(0.8, 0.08, 0.12),
+          dark,
+          0,
+          -0.3 - i * 0.13,
+          0.7
+        );
+      }
     }
   }
 
@@ -310,79 +537,75 @@ function addAccessory(character, type, model, color) {
   // ========================================
 
   if (type === "backpack") {
-
-    const size = model === "small" ? 0.55 : 0.8;
+    const size = model === "small" ? 0.5 : 0.75;
 
     mesh(
-      new THREE.BoxGeometry(
-        size,
-        model === "small" ? 0.6 : 0.9,
-        0.35
-      ),
+      new THREE.BoxGeometry(size, size * 1.2, 0.32),
       material,
       0,
       -0.05,
-      -0.5
+      -0.48
     );
 
-    if (model !== "small") {
+    mesh(
+      new THREE.BoxGeometry(size * 0.65, 0.18, 0.08),
+      gold,
+      0,
+      -0.05,
+      -0.66
+    );
 
+    if (model === "adventure" || model === "royal") {
       mesh(
         new THREE.SphereGeometry(0.18, 12, 12),
         gold,
         0,
-        0.42,
-        -0.52
+        0.4,
+        -0.5
+      );
+    }
+
+    if (model === "school") {
+      mesh(
+        new THREE.BoxGeometry(0.35, 0.22, 0.08),
+        dark,
+        0,
+        -0.2,
+        -0.67
       );
     }
   }
 
   // ========================================
-  // TOPENG PENUH WAJAH
+  // TOPENG
   // ========================================
 
   if (type === "mask") {
-
     const faceY = 1.14;
     const faceZ = 0.66;
 
     mesh(
-      new THREE.SphereGeometry(0.48, 24, 20),
+      new THREE.SphereGeometry(0.48, 20, 18),
       material,
       0,
       faceY,
       faceZ,
       1.05,
-      1.12,
+      1.1,
       0.42
     );
 
-    // Mata gelap
     for (const side of [-1, 1]) {
-
       mesh(
-        new THREE.SphereGeometry(0.115, 14, 12),
+        new THREE.SphereGeometry(0.11, 12, 10),
         dark,
         side * 0.2,
         faceY + 0.12,
-        faceZ + 0.18,
-        1.15,
-        0.8,
-        0.45
+        faceZ + 0.18
       );
     }
 
-    // Tengkorak
     if (model === "skull") {
-
-      mesh(
-        new THREE.ConeGeometry(0.09, 0.18, 3),
-        dark,
-        0,
-        faceY - 0.06,
-        faceZ + 0.2
-      );
-
       mesh(
         new THREE.BoxGeometry(0.32, 0.12, 0.07),
         dark,
@@ -390,22 +613,22 @@ function addAccessory(character, type, model, color) {
         faceY - 0.25,
         faceZ + 0.17
       );
+    }
 
-      for (let i = -1; i <= 1; i++) {
-
-        mesh(
-          new THREE.BoxGeometry(0.055, 0.1, 0.035),
+    if (model === "demon") {
+      for (const side of [-1, 1]) {
+        const horn = mesh(
+          new THREE.ConeGeometry(0.13, 0.55, 8),
           gold,
-          i * 0.09,
-          faceY - 0.25,
-          faceZ + 0.22
+          side * 0.32,
+          faceY + 0.55,
+          faceZ - 0.02
         );
+        horn.rotation.z = side * -0.35;
       }
     }
 
-    // Ninja
     if (model === "ninja") {
-
       mesh(
         new THREE.BoxGeometry(0.55, 0.11, 0.08),
         dark,
@@ -415,60 +638,37 @@ function addAccessory(character, type, model, color) {
       );
     }
 
-    // Topeng raja
-    if (model === "royal") {
-
-      mesh(
-        new THREE.BoxGeometry(0.12, 0.3, 0.08),
-        gold,
-        0,
-        faceY + 0.05,
-        faceZ + 0.2
-      );
-
-      mesh(
-        new THREE.SphereGeometry(0.1, 12, 12),
-        gold,
-        0,
-        faceY + 0.4,
-        faceZ
-      );
-    }
-
-    // Tanduk jika model demon ditambahkan ke pilihan topeng
-    if (model === "demon") {
-
+    if (model === "fox") {
       for (const side of [-1, 1]) {
-
-        const horn = mesh(
-          new THREE.ConeGeometry(0.13, 0.55, 8),
-          gold,
+        const ear = mesh(
+          new THREE.ConeGeometry(0.14, 0.35, 4),
+          material,
           side * 0.32,
-          faceY + 0.55,
-          faceZ - 0.02
+          faceY + 0.48,
+          faceZ
         );
-
-        horn.rotation.z = side * -0.35;
+        ear.rotation.z = side * -0.25;
       }
     }
   }
 
   // ========================================
-  // TOPI
+  // TOPI - PILIHAN LEBIH BANYAK
   // ========================================
 
   if (type === "hat") {
-
-    if (model === "crown") {
-
+    const brim = (radius, y = 1.8) => {
       mesh(
-        new THREE.CylinderGeometry(0.52, 0.52, 0.12, 20),
-        gold,
+        new THREE.CylinderGeometry(radius, radius, 0.1, 24),
+        material,
         0,
-        1.8,
+        y,
         0
       );
+    };
 
+    if (model === "crown") {
+      brim(0.55);
       mesh(
         new THREE.CylinderGeometry(0.35, 0.48, 0.35, 8),
         material,
@@ -476,9 +676,7 @@ function addAccessory(character, type, model, color) {
         2.02,
         0
       );
-
       for (let i = 0; i < 5; i++) {
-
         mesh(
           new THREE.SphereGeometry(0.09, 8, 8),
           gold,
@@ -490,15 +688,7 @@ function addAccessory(character, type, model, color) {
     }
 
     if (model === "wizard") {
-
-      mesh(
-        new THREE.CylinderGeometry(0.55, 0.55, 0.12, 20),
-        material,
-        0,
-        1.8,
-        0
-      );
-
+      brim(0.55);
       mesh(
         new THREE.ConeGeometry(0.4, 0.85, 12),
         material,
@@ -506,23 +696,167 @@ function addAccessory(character, type, model, color) {
         2.25,
         0
       );
+      mesh(
+        new THREE.TorusGeometry(0.3, 0.035, 8, 20),
+        gold,
+        0,
+        2.05,
+        0
+      );
     }
 
     if (model === "cowboy") {
-
-      mesh(
-        new THREE.CylinderGeometry(0.75, 0.75, 0.1, 20),
-        material,
-        0,
-        1.82,
-        0
-      );
-
+      brim(0.75);
       mesh(
         new THREE.CylinderGeometry(0.3, 0.35, 0.35, 12),
         material,
         0,
         2.02,
+        0
+      );
+    }
+
+    if (model === "helmet") {
+      mesh(
+        new THREE.SphereGeometry(0.55, 20, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+        material,
+        0,
+        1.78,
+        0
+      );
+      brim(0.56, 1.83);
+    }
+
+    if (model === "viking") {
+      brim(0.53);
+      mesh(
+        new THREE.SphereGeometry(0.52, 16, 12),
+        material,
+        0,
+        1.95,
+        0,
+        1,
+        0.65,
+        1
+      );
+
+      for (const side of [-1, 1]) {
+        const horn = mesh(
+          new THREE.ConeGeometry(0.12, 0.55, 8),
+          gold,
+          side * 0.43,
+          2.15,
+          0
+        );
+        horn.rotation.z = side * -0.6;
+      }
+    }
+
+    if (model === "pirate") {
+      brim(0.62);
+      mesh(
+        new THREE.SphereGeometry(0.45, 16, 12),
+        material,
+        0,
+        1.95,
+        0,
+        1.2,
+        0.35,
+        0.8
+      );
+        mesh(
+          new THREE.BoxGeometry(0.35, 0.12, 0.08),
+          dark,
+          0,
+          1.95,
+          0.4
+        );
+    }
+
+    if (model === "cap") {
+      mesh(
+        new THREE.SphereGeometry(0.5, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+        material,
+        0,
+        1.82,
+        0
+      );
+      mesh(
+        new THREE.BoxGeometry(0.65, 0.07, 0.35),
+        material,
+        0,
+        1.83,
+        0.4
+      );
+    }
+
+    if (model === "beret") {
+      mesh(
+        new THREE.SphereGeometry(0.52, 18, 12),
+        material,
+        0,
+        1.9,
+        0,
+        1.1,
+        0.35,
+        1
+      );
+    }
+
+    if (model === "halo") {
+      const halo = mesh(
+        new THREE.TorusGeometry(0.42, 0.055, 10, 32),
+        gold,
+        0,
+        2.05,
+        0
+      );
+      halo.rotation.x = Math.PI / 2;
+    }
+
+    if (model === "straw") {
+      brim(0.72);
+      mesh(
+        new THREE.CylinderGeometry(0.3, 0.35, 0.25, 16),
+        material,
+        0,
+        1.98,
+        0
+      );
+      mesh(
+        new THREE.TorusGeometry(0.35, 0.035, 8, 20),
+        gold,
+        0,
+        1.94,
+        0
+      );
+    }
+
+    if (model === "royal") {
+      brim(0.55);
+      mesh(
+        new THREE.ConeGeometry(0.4, 0.7, 6),
+        material,
+        0,
+        2.15,
+        0
+      );
+      mesh(
+        new THREE.SphereGeometry(0.12, 12, 12),
+        gold,
+        0,
+        2.52,
+        0
+      );
+    }
+
+    if (model === " samurai") {
+      brim(0.65);
+      mesh(
+        new THREE.CylinderGeometry(0.35, 0.4, 0.2, 8),
+        material,
+        0,
+        1.98,
         0
       );
     }
@@ -532,16 +866,13 @@ function addAccessory(character, type, model, color) {
 }
 
 // ========================================
-// TERAPKAN CUSTOM KARAKTER
+// CUSTOM KARAKTER
 // ========================================
 
 function applyCustomization(character) {
-
-  if (!character || !character.userData) return;
+  if (!character?.userData?.accessoryRoot) return;
 
   const data = character.userData;
-
-  if (!data.accessoryRoot) return;
 
   data.bodyMaterial.color.set(customization.body);
   data.armMaterial.color.set(customization.body);
@@ -550,14 +881,7 @@ function applyCustomization(character) {
 
   data.accessoryRoot.clear();
 
-  for (const type of [
-    "wings",
-    "armor",
-    "backpack",
-    "mask",
-    "hat"
-  ]) {
-
+  for (const type of ["armor", "backpack", "mask", "hat"]) {
     addAccessory(
       character,
       type,
@@ -568,7 +892,6 @@ function applyCustomization(character) {
 }
 
 function saveCustomization() {
-
   localStorage.setItem(
     "chibiCustomization",
     JSON.stringify(customization)
@@ -576,46 +899,34 @@ function saveCustomization() {
 }
 
 // ========================================
-// LAYAR CUSTOM KARAKTER
+// LAYAR CUSTOM
 // ========================================
 
 function openCustomization(content) {
-
   content.innerHTML = `
     <div class="custom-layout">
-
       <div class="custom-preview">
         <canvas id="customPreviewCanvas"></canvas>
-        <div class="custom-preview-label">
-          PREVIEW KARAKTER
-        </div>
+        <div class="custom-preview-label">PREVIEW KARAKTER</div>
       </div>
 
       <div class="custom-section">
         <h3>AKSESORI</h3>
-        <div class="custom-options" id="accessoryOptions"></div>
+        <div id="accessoryOptions"></div>
       </div>
 
       <div class="custom-section">
         <h3>WARNA KARAKTER</h3>
-
         <div class="custom-colors">
-
-          <label class="custom-color-item">
-            Badan
+          <label class="custom-color-item">Badan
             <input type="color" id="bodyColor">
           </label>
-
-          <label class="custom-color-item">
-            Tangan
+          <label class="custom-color-item">Tangan
             <input type="color" id="handsColor">
           </label>
-
-          <label class="custom-color-item">
-            Kaki
+          <label class="custom-color-item">Kaki
             <input type="color" id="feetColor">
           </label>
-
         </div>
       </div>
 
@@ -628,31 +939,24 @@ function openCustomization(content) {
         <button id="resetCustomButton">RESET</button>
         <button id="saveCustomButton">SIMPAN</button>
       </div>
-
     </div>
   `;
 
   startCustomPreview();
 
   const categories = {
-
-    wings: {
-      title: "Sayap",
-      options: {
-        none: "Tanpa Sayap",
-        angel: "Sayap Malaikat",
-        demon: "Sayap Iblis",
-        dragon: "Sayap Naga"
-      }
-    },
-
     armor: {
       title: "Armor",
       options: {
         none: "Tanpa Armor",
         iron: "Armor Besi",
         gold: "Armor Emas",
-        knight: "Armor Ksatria"
+        knight: "Armor Ksatria",
+        samurai: "Armor Samurai",
+        royal: "Armor Kerajaan",
+        dark: "Armor Gelap",
+        silver: "Armor Perak",
+        warrior: "Armor Prajurit"
       }
     },
 
@@ -662,7 +966,8 @@ function openCustomization(content) {
         none: "Tanpa Tas",
         small: "Tas Kecil",
         adventure: "Tas Petualang",
-        royal: "Tas Kerajaan"
+        royal: "Tas Kerajaan",
+        school: "Tas Sekolah"
       }
     },
 
@@ -672,7 +977,9 @@ function openCustomization(content) {
         none: "Tanpa Topeng",
         ninja: "Topeng Ninja",
         skull: "Topeng Tengkorak",
-        royal: "Topeng Raja"
+        royal: "Topeng Raja",
+        demon: "Topeng Iblis",
+        fox: "Topeng Rubah"
       }
     },
 
@@ -682,7 +989,15 @@ function openCustomization(content) {
         none: "Tanpa Topi",
         crown: "Mahkota",
         wizard: "Topi Penyihir",
-        cowboy: "Topi Koboi"
+        cowboy: "Topi Koboi",
+        helmet: "Helm",
+        viking: "Helm Viking",
+        pirate: "Topi Bajak Laut",
+        cap: "Topi Baseball",
+        beret: "Baret",
+        halo: "Halo",
+        straw: "Topi Jerami",
+        royal: "Topi Kerajaan"
       }
     }
   };
@@ -690,14 +1005,9 @@ function openCustomization(content) {
   const optionBox = document.getElementById("accessoryOptions");
 
   function refreshPreview() {
+    if (previewCharacter) applyCustomization(previewCharacter);
 
-    if (previewCharacter) {
-      applyCustomization(previewCharacter);
-    }
-
-    // Perbarui pilihan tombol
     document.querySelectorAll(".custom-option").forEach(button => {
-
       const type = button.dataset.type;
       const model = button.dataset.model;
 
@@ -708,21 +1018,16 @@ function openCustomization(content) {
     });
   }
 
-  // Pilihan aksesori
   for (const [type, category] of Object.entries(categories)) {
-
     const heading = document.createElement("h3");
-
     heading.textContent = category.title;
     heading.style.marginTop = "15px";
-
     optionBox.appendChild(heading);
 
     const grid = document.createElement("div");
     grid.className = "custom-options";
 
     for (const [model, label] of Object.entries(category.options)) {
-
       const button = document.createElement("button");
 
       button.className = "custom-option";
@@ -731,9 +1036,7 @@ function openCustomization(content) {
       button.dataset.model = model;
 
       button.onclick = () => {
-
         customization.accessories[type] = model;
-
         refreshPreview();
       };
 
@@ -743,7 +1046,6 @@ function openCustomization(content) {
     optionBox.appendChild(grid);
   }
 
-  // Warna karakter
   const bodyColor = document.getElementById("bodyColor");
   const handsColor = document.getElementById("handsColor");
   const feetColor = document.getElementById("feetColor");
@@ -767,25 +1069,19 @@ function openCustomization(content) {
     refreshPreview();
   };
 
-  // Warna aksesori
   const colorBox = document.getElementById("accessoryColors");
 
   for (const [type, category] of Object.entries(categories)) {
-
     const label = document.createElement("label");
-
     label.className = "custom-color-item";
     label.textContent = category.title;
 
     const input = document.createElement("input");
-
     input.type = "color";
-    input.value = customization.accessoryColors[type];
+    input.value = customization.accessoryColors[type] || "#d5d9e0";
 
     input.oninput = () => {
-
       customization.accessoryColors[type] = input.value;
-
       refreshPreview();
     };
 
@@ -793,27 +1089,17 @@ function openCustomization(content) {
     colorBox.appendChild(label);
   }
 
-  // Simpan custom
   document.getElementById("saveCustomButton").onclick = () => {
-
     saveCustomization();
 
-    if (player) {
-      applyCustomization(player);
-    }
+    if (player) applyCustomization(player);
 
     alert("Custom karakter berhasil disimpan!");
   };
 
-  // Reset custom
   document.getElementById("resetCustomButton").onclick = () => {
-
-    customization = JSON.parse(
-      JSON.stringify(defaultCustomization)
-    );
-
+    customization = JSON.parse(JSON.stringify(defaultCustomization));
     saveCustomization();
-
     openCustomization(content);
   };
 
@@ -821,24 +1107,18 @@ function openCustomization(content) {
 }
 
 // ========================================
-// PREVIEW 3D CUSTOM
+// PREVIEW CUSTOM
 // ========================================
 
 function stopCustomPreview() {
-
   if (previewAnimationId) {
-
     cancelAnimationFrame(previewAnimationId);
-
     previewAnimationId = null;
   }
 
   if (previewRenderer) {
-
     previewRenderer.dispose();
-
     previewRenderer.domElement.remove();
-
     previewRenderer = null;
   }
 
@@ -848,27 +1128,18 @@ function stopCustomPreview() {
 }
 
 function startCustomPreview() {
-
   stopCustomPreview();
 
   const canvas = document.getElementById("customPreviewCanvas");
-
   if (!canvas) return;
 
   previewScene = new THREE.Scene();
-
   previewScene.background = new THREE.Color(0x263e59);
 
   const width = Math.max(canvas.clientWidth, 1);
   const height = Math.max(canvas.clientHeight, 1);
 
-  previewCamera = new THREE.PerspectiveCamera(
-    38,
-    width / height,
-    0.1,
-    100
-  );
-
+  previewCamera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
   previewCamera.position.set(0, 2.4, 7.5);
   previewCamera.lookAt(0, 1.5, 0);
 
@@ -878,76 +1149,43 @@ function startCustomPreview() {
     alpha: false
   });
 
-  previewRenderer.setPixelRatio(
-    Math.min(window.devicePixelRatio, 1.5)
-  );
-
+  previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   previewRenderer.setSize(width, height);
-
   previewRenderer.outputColorSpace = THREE.SRGBColorSpace;
 
-  const light = new THREE.HemisphereLight(
-    0xffffff,
-    0x40516a,
-    2
-  );
-
-  previewScene.add(light);
+  previewScene.add(new THREE.HemisphereLight(0xffffff, 0x40516a, 2));
 
   const sun = new THREE.DirectionalLight(0xffffff, 2);
-
   sun.position.set(4, 8, 5);
-
   previewScene.add(sun);
 
   previewCharacter = createChibi(username);
-
   previewScene.add(previewCharacter);
 
-  // Putar karakter dengan sentuhan layar
   let dragging = false;
   let lastX = 0;
 
   canvas.onpointerdown = e => {
-
     dragging = true;
     lastX = e.clientX;
-
     canvas.setPointerCapture(e.pointerId);
   };
 
   canvas.onpointermove = e => {
-
     if (!dragging || !previewCharacter) return;
-
-    const dx = e.clientX - lastX;
-
-    previewCharacter.rotation.y += dx * 0.01;
-
+    previewCharacter.rotation.y += (e.clientX - lastX) * 0.01;
     lastX = e.clientX;
   };
 
-  canvas.onpointerup = () => {
-    dragging = false;
-  };
-
-  canvas.onpointercancel = () => {
-    dragging = false;
-  };
+  canvas.onpointerup = () => dragging = false;
+  canvas.onpointercancel = () => dragging = false;
 
   function renderPreview() {
-
     if (!previewRenderer || !previewScene) return;
 
-    if (!dragging) {
-      previewCharacter.rotation.y += 0.003;
-    }
+    if (!dragging) previewCharacter.rotation.y += 0.003;
 
-    previewRenderer.render(
-      previewScene,
-      previewCamera
-    );
-
+    previewRenderer.render(previewScene, previewCamera);
     previewAnimationId = requestAnimationFrame(renderPreview);
   }
 
@@ -955,22 +1193,18 @@ function startCustomPreview() {
 }
 
 // ========================================
-// MENU SEMUA FITUR GAME
+// MENU FITUR
 // ========================================
 
 function openFeature(name) {
-
   const feature = document.getElementById("featureScreen");
   const title = document.getElementById("featureTitle");
   const content = document.getElementById("featureContent");
 
   title.textContent = name;
-
   content.innerHTML = "";
 
-  // MULTIPLAYER
   if (name === "MULTIPLAYER") {
-
     content.innerHTML = `
       <h2>CHIBI KINGDOM</h2>
       <h3>WORLD 1</h3>
@@ -980,44 +1214,32 @@ function openFeature(name) {
     `;
 
     document.getElementById("joinWorldButton").onclick = async () => {
-
       feature.hidden = true;
       menuScreen.hidden = true;
       gameScreen.hidden = false;
 
+      isMultiplayerMode = true;
+
       if (!renderer) {
-
         initGame();
-
       } else {
-
         isPaused = false;
-
         document.getElementById("pauseMenu").hidden = true;
-
         clock.start();
-
         animate();
       }
 
       try {
-
         const joined = await multiplayer.connect();
 
         if (!joined) {
-
           alert("Server penuh! Maksimal 20 pemain.");
-
           gameScreen.hidden = true;
           feature.hidden = false;
         }
-
       } catch (error) {
-
         console.error("Multiplayer error:", error);
-
         alert("Gagal terhubung ke server.");
-
         gameScreen.hidden = true;
         feature.hidden = false;
       }
@@ -1025,13 +1247,10 @@ function openFeature(name) {
 
     feature.hidden = false;
     menuScreen.hidden = true;
-
     return;
   }
 
-  // PERTEMANAN
   if (name === "PERTEMANAN") {
-
     content.innerHTML = `
       <h3>CARI TEMAN</h3>
       <input id="friendSearch" placeholder="Masukkan username">
@@ -1041,35 +1260,85 @@ function openFeature(name) {
     `;
   }
 
-  // SHOP
   if (name === "SHOP") {
-
     content.innerHTML = `
-      <h3>KOINS: 0</h3>
-      <p>Pedang - 100 koin</p>
-      <button disabled>BELI</button>
+      <h3>SHOP SENJATA</h3>
+      <h3 id="shopCoins">KOIN: ${coins}</h3>
+
+      <p>Pedang - Gratis</p>
+      <button id="equipSwordButton">GUNAKAN PEDANG</button>
+
+      <p>Perisai - 250 koin</p>
+      <button id="buyShieldButton">${hasShield ? "SUDAH DIMILIKI" : "BELI PERISAI"}</button>
+
       <p>Sabit - 200 koin</p>
-      <button disabled>BELI</button>
+      <button id="buyScytheButton" ${coins < 200 ? "disabled" : ""}>BELI SABIT</button>
+
       <p>Busur - 150 koin</p>
-      <button disabled>BELI</button>
+      <button id="buyBowButton" ${coins < 150 ? "disabled" : ""}>BELI BUSUR</button>
     `;
+
+    document.getElementById("equipSwordButton").onclick = () => {
+      weaponType = "sword";
+      alert("Pedang digunakan!");
+      if (player) equipCharacter(player);
+    };
+
+    document.getElementById("buyShieldButton").onclick = () => {
+      if (hasShield) {
+        alert("Kamu sudah memiliki perisai.");
+        return;
+      }
+
+      if (coins < 250) {
+        alert("Koin tidak cukup!");
+        return;
+      }
+
+      coins -= 250;
+      hasShield = true;
+      inventory.shield = true;
+
+      localStorage.setItem("chibiCoins", coins);
+      localStorage.setItem("chibiInventory", JSON.stringify(inventory));
+
+      if (player) {
+        createShield(player);
+        equipCharacter(player);
+      }
+
+      openFeature("SHOP");
+    };
+
+    document.getElementById("buyScytheButton").onclick = () => {
+      if (coins < 200) return alert("Koin tidak cukup!");
+      coins -= 200;
+      weaponType = "scythe";
+      localStorage.setItem("chibiCoins", coins);
+      alert("Sabit dibeli! Sistem model sabit akan ditambahkan berikutnya.");
+      openFeature("SHOP");
+    };
+
+    document.getElementById("buyBowButton").onclick = () => {
+      if (coins < 150) return alert("Koin tidak cukup!");
+      coins -= 150;
+      weaponType = "bow";
+      localStorage.setItem("chibiCoins", coins);
+      alert("Busur dibeli! Sistem model busur akan ditambahkan berikutnya.");
+      openFeature("SHOP");
+    };
   }
 
-  // CUSTOM KARAKTER
   if (name === "CUSTOM KARAKTER") {
-
     feature.hidden = false;
-
     openCustomization(content);
   }
 
-  // STATISTIK
   if (name === "STATISTIK") {
-
     content.innerHTML = `
       <h3>LEVEL 1</h3>
       <p>EXP: 0</p>
-      <p>KOIN: 0</p>
+      <p>KOIN: ${coins}</p>
       <p>KEMENANGAN: 0</p>
     `;
   }
@@ -1103,44 +1372,57 @@ document.getElementById("statsButton").onclick = () => {
 };
 
 // ========================================
-// TOMBOL KEMBALI
+// MAIN SEKARANG - MODE AI
+// ========================================
+
+document.getElementById("playButton").onclick = () => {
+  isMultiplayerMode = false;
+
+  menuScreen.hidden = true;
+  gameScreen.hidden = false;
+
+  if (!renderer) {
+    initGame();
+  } else {
+    isPaused = false;
+    document.getElementById("pauseMenu").hidden = true;
+    clock.start();
+    animate();
+  }
+
+  spawnBots();
+};
+
+// ========================================
+// KEMBALI
 // ========================================
 
 document.getElementById("featureBackButton").onclick = () => {
-
   stopCustomPreview();
 
   document.getElementById("featureScreen").hidden = true;
-
   document.getElementById("menuScreen").hidden = false;
 };
 
 // ========================================
-// MENU PAUSE
+// PAUSE
 // ========================================
 
 document.getElementById("pauseButton").onclick = () => {
-
   isPaused = true;
-
   document.getElementById("pauseMenu").hidden = false;
 };
 
 document.getElementById("resumeButton").onclick = () => {
-
   isPaused = false;
-
   document.getElementById("pauseMenu").hidden = true;
 };
 
 document.getElementById("homeButton").onclick = async () => {
-
   isPaused = true;
-
   document.getElementById("pauseMenu").hidden = true;
 
-  if (multiplayer) {
-
+  if (multiplayer && isMultiplayerMode) {
     try {
       await multiplayer.disconnect();
     } catch (error) {
@@ -1149,9 +1431,7 @@ document.getElementById("homeButton").onclick = async () => {
   }
 
   if (animationId) {
-
     cancelAnimationFrame(animationId);
-
     animationId = null;
   }
 
@@ -1160,20 +1440,13 @@ document.getElementById("homeButton").onclick = async () => {
 };
 
 // ========================================
-// MEMBUAT GAME
+// INISIALISASI GAME
 // ========================================
 
 function initGame() {
-
   scene = new THREE.Scene();
-
   scene.background = new THREE.Color(0x83c9ff);
-
-  scene.fog = new THREE.Fog(
-    0x83c9ff,
-    100,
-    550
-  );
+  scene.fog = new THREE.Fog(0x83c9ff, 100, 550);
 
   camera = new THREE.PerspectiveCamera(
     70,
@@ -1187,49 +1460,21 @@ function initGame() {
     powerPreference: "high-performance"
   });
 
-  renderer.setPixelRatio(
-    Math.min(window.devicePixelRatio, 1.5)
-  );
-
-  renderer.setSize(
-    window.innerWidth,
-    window.innerHeight
-  );
-
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-  document.getElementById("gameCanvas").appendChild(
-    renderer.domElement
-  );
+  document.getElementById("gameCanvas").appendChild(renderer.domElement);
 
-  // Pencahayaan
-  const ambient = new THREE.HemisphereLight(
-    0xffffff,
-    0x56734b,
-    2
-  );
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x56734b, 2));
 
-  scene.add(ambient);
-
-  const sunlight = new THREE.DirectionalLight(
-    0xffffff,
-    2.5
-  );
-
+  const sunlight = new THREE.DirectionalLight(0xffffff, 2.5);
   sunlight.position.set(80, 120, 50);
-
   sunlight.castShadow = true;
-
   sunlight.shadow.mapSize.set(1024, 1024);
-
   scene.add(sunlight);
-
-  // ========================================
-  // DUNIA
-  // ========================================
 
   createGround();
   createRiver();
@@ -1238,78 +1483,63 @@ function initGame() {
   createClouds();
   createTrees();
 
-  // ========================================
-  // KARAKTER UTAMA
-  // ========================================
-
   player = createChibi(username);
-
   scene.add(player);
 
-  // ========================================
-  // MULTIPLAYER
-  // ========================================
+  // Senjata awal
+  weaponType = "sword";
+  createSword(player);
+
+  if (hasShield) createShield(player);
+
+  equipCharacter(player);
 
   multiplayer = new MultiplayerClient({
-
-    sb: sb,
-
-    username: username,
-
+    sb,
+    username,
     roomId: "world-1",
 
-    createRemotePlayer: (data) => {
-
+    createRemotePlayer: data => {
       const remote = createChibi(data.username || "Player");
-
       scene.add(remote);
-
       return remote;
     },
 
     getState: () => ({
-
       position: {
         x: player.position.x,
         y: player.position.y,
         z: player.position.z
       },
-
       rotation: player.rotation.y,
-
-      moving:
-        Math.abs(moveX) > 0.05 ||
-        Math.abs(moveY) > 0.05,
-
+      moving: Math.abs(moveX) > 0.05 || Math.abs(moveY) > 0.05,
       attacking: attackTime > 0
     }),
 
-    onPlayersChange: (players) => {
-
+    onPlayersChange: players => {
       console.log("Pemain di server:", players.length + 1);
     },
 
-    onConnectionChange: (status) => {
-
+    onConnectionChange: status => {
       console.log("Status server:", status);
     },
 
-    onError: (error) => {
-
+    onError: error => {
       console.error("Multiplayer:", error);
     }
   });
 
   camera.position.set(0, 5, 9);
-
   updateCamera();
 
   createControls();
+  createChatSystem();
+  createDefendButton();
+  createHealthUI();
 
   window.addEventListener("resize", resizeGame);
 
   clock.start();
-
   animate();
 }
 
@@ -1318,7 +1548,6 @@ function initGame() {
 // ========================================
 
 function createGround() {
-
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(world.size, world.size),
     new THREE.MeshStandardMaterial({
@@ -1328,14 +1557,10 @@ function createGround() {
   );
 
   ground.rotation.x = -Math.PI / 2;
-
   ground.position.y = -0.05;
-
   ground.receiveShadow = true;
-
   scene.add(ground);
 
-  // Bercak rumput dengan warna berbeda
   const grassColors = [
     0x68ad4b,
     0x478d3c,
@@ -1344,22 +1569,15 @@ function createGround() {
   ];
 
   for (let i = 0; i < 350; i++) {
-
     const patch = new THREE.Mesh(
-      new THREE.CircleGeometry(
-        2 + Math.random() * 5,
-        8
-      ),
+      new THREE.CircleGeometry(2 + Math.random() * 5, 8),
       new THREE.MeshStandardMaterial({
-        color: grassColors[
-          Math.floor(Math.random() * grassColors.length)
-        ],
+        color: grassColors[Math.floor(Math.random() * grassColors.length)],
         roughness: 1
       })
     );
 
     patch.rotation.x = -Math.PI / 2;
-
     patch.position.set(
       Math.random() * 800 - 400,
       0.005,
@@ -1371,7 +1589,7 @@ function createGround() {
 }
 
 // ========================================
-// DATA JALUR SUNGAI
+// DATA SUNGAI
 // ========================================
 
 const riverPoints = [
@@ -1386,153 +1604,145 @@ const riverPoints = [
 ];
 
 // ========================================
-// MEMBUAT SUNGAI
+// GEOMETRI SUNGAI STABIL
 // ========================================
 
-function createRiver() {
+function createRiverRibbon(width, height, color, opacity = 1) {
+  const vertices = [];
+  const indices = [];
 
-  function makeRiverShape(width) {
+  const points = [];
 
-    const left = [];
-    const right = [];
+  for (let i = 0; i < riverPoints.length - 1; i++) {
+    const a = riverPoints[i];
+    const b = riverPoints[i + 1];
 
-    for (let i = 0; i < riverPoints.length; i++) {
+    const distance = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const steps = Math.max(8, Math.ceil(distance / 8));
 
-      const p = riverPoints[i];
+    for (let j = 0; j < steps; j++) {
+      const t = j / steps;
 
-      const before = riverPoints[
-        Math.max(0, i - 1)
-      ];
-
-      const after = riverPoints[
-        Math.min(riverPoints.length - 1, i + 1)
-      ];
-
-      const dx = after[0] - before[0];
-      const dz = after[1] - before[1];
-
-      const length = Math.hypot(dx, dz) || 1;
-
-      const nx = -dz / length;
-      const nz = dx / length;
-
-      left.push([
-        p[0] + nx * width,
-        p[1] + nz * width
-      ]);
-
-      right.push([
-        p[0] - nx * width,
-        p[1] - nz * width
+      points.push([
+        a[0] + (b[0] - a[0]) * t,
+        a[1] + (b[1] - a[1]) * t
       ]);
     }
-
-    const shape = new THREE.Shape();
-
-    shape.moveTo(left[0][0], left[0][1]);
-
-    for (let i = 1; i < left.length; i++) {
-
-      shape.lineTo(left[i][0], left[i][1]);
-    }
-
-    for (let i = right.length - 1; i >= 0; i--) {
-
-      shape.lineTo(right[i][0], right[i][1]);
-    }
-
-    shape.closePath();
-
-    return shape;
   }
 
-  // Pasir di kedua sisi sungai
-  const banks = new THREE.Mesh(
-    new THREE.ShapeGeometry(makeRiverShape(12)),
+  points.push(riverPoints[riverPoints.length - 1]);
+
+  for (let i = 0; i < points.length; i++) {
+    const before = points[Math.max(0, i - 1)];
+    const after = points[Math.min(points.length - 1, i + 1)];
+
+    const dx = after[0] - before[0];
+    const dz = after[1] - before[1];
+    const len = Math.hypot(dx, dz) || 1;
+
+    const nx = -dz / len;
+    const nz = dx / len;
+
+    const p = points[i];
+
+    vertices.push(
+      p[0] + nx * width,
+      height,
+      p[1] + nz * width
+    );
+
+    vertices.push(
+      p[0] - nx * width,
+      height,
+      p[1] - nz * width
+    );
+
+    if (i < points.length - 1) {
+      const n = i * 2;
+
+      indices.push(
+        n, n + 1, n + 2,
+        n + 1, n + 3, n + 2
+      );
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(vertices, 3)
+  );
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+
+  const mesh = new THREE.Mesh(
+    geometry,
     new THREE.MeshStandardMaterial({
-      color: 0xc9b477,
-      roughness: 1
+      color,
+      roughness: color === 0x27aee8 ? 0.18 : 1,
+      metalness: color === 0x27aee8 ? 0.12 : 0,
+      transparent: opacity < 1,
+      opacity,
+      side: THREE.DoubleSide
     })
   );
 
-  banks.rotation.x = -Math.PI / 2;
-  banks.position.y = 0.01;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
 
-  scene.add(banks);
+  return mesh;
+}
 
-  // Air sungai
-  const water = new THREE.Mesh(
-    new THREE.ShapeGeometry(makeRiverShape(8)),
-    new THREE.MeshStandardMaterial({
-      color: 0x27aee8,
-      roughness: 0.2,
-      metalness: 0.15,
-      transparent: true,
-      opacity: 0.9
-    })
-  );
+function createRiver() {
+  // Tepian pasir di bawah air
+  createRiverRibbon(12, 0.005, 0xc9b477);
 
-  water.rotation.x = -Math.PI / 2;
-  water.position.y = 0.035;
+  // Air berada di atas pasir dan tidak memakai material transparan
+  // agar warna tanah tidak terlihat menembus air.
+  const water = createRiverRibbon(8, 0.045, 0x27aee8, 1);
+  water.userData.isWater = true;
 
-  scene.add(water);
-
-  // Gelombang dekoratif
+  // Garis gelombang
   const waveMaterial = new THREE.MeshBasicMaterial({
     color: 0xb8f2ff,
     transparent: true,
-    opacity: 0.55
+    opacity: 0.65
   });
 
   for (let i = 0; i < 45; i++) {
-
     const wave = new THREE.Mesh(
-      new THREE.BoxGeometry(
-        1.5 + Math.random() * 2,
-        0.015,
-        0.06
-      ),
+      new THREE.BoxGeometry(1.5 + Math.random() * 2, 0.015, 0.06),
       waveMaterial
     );
 
-    const index = Math.floor(
-      Math.random() * (riverPoints.length - 1)
-    );
-
+    const index = Math.floor(Math.random() * (riverPoints.length - 1));
     const a = riverPoints[index];
     const b = riverPoints[index + 1];
-
     const t = Math.random();
 
     wave.position.set(
       a[0] + (b[0] - a[0]) * t,
-      0.055,
+      0.065,
       a[1] + (b[1] - a[1]) * t
     );
 
-    wave.rotation.y = Math.atan2(
-      b[1] - a[1],
-      b[0] - a[0]
-    );
+    wave.rotation.y = Math.atan2(b[1] - a[1], b[0] - a[0]);
 
     scene.add(wave);
+    riverObjects.push(wave);
   }
 }
 
 // ========================================
-// CEK JARAK DARI SUNGAI
+// CEK JARAK SUNGAI
 // ========================================
 
 function distanceToSegment(px, pz, ax, az, bx, bz) {
-
   const dx = bx - ax;
   const dz = bz - az;
-
   const lengthSquared = dx * dx + dz * dz;
 
-  if (lengthSquared === 0) {
-    return Math.hypot(px - ax, pz - az);
-  }
+  if (lengthSquared === 0) return Math.hypot(px - ax, pz - az);
 
   let t = (
     (px - ax) * dx +
@@ -1544,73 +1754,56 @@ function distanceToSegment(px, pz, ax, az, bx, bz) {
   const nearestX = ax + t * dx;
   const nearestZ = az + t * dz;
 
-  return Math.hypot(
-    px - nearestX,
-    pz - nearestZ
-  );
+  return Math.hypot(px - nearestX, pz - nearestZ);
 }
 
-function isNearRiver(x, z, distance = 16) {
+function riverDistance(x, z) {
+  let nearest = Infinity;
 
   for (let i = 0; i < riverPoints.length - 1; i++) {
-
     const a = riverPoints[i];
     const b = riverPoints[i + 1];
 
-    if (
-      distanceToSegment(
-        x,
-        z,
-        a[0],
-        a[1],
-        b[0],
-        b[1]
-      ) < distance
-    ) {
-      return true;
-    }
+    nearest = Math.min(
+      nearest,
+      distanceToSegment(x, z, a[0], a[1], b[0], b[1])
+    );
   }
 
-  return false;
+  return nearest;
+}
+
+function isNearRiver(x, z, distance = 16) {
+  return riverDistance(x, z) < distance;
+}
+
+function isSwimming() {
+  return !!player && riverDistance(player.position.x, player.position.z) < 7.5;
 }
 
 // ========================================
-// BATU-BATU
+// BATU
 // ========================================
 
 function createRocks() {
-
-  const rockColors = [
-    0x777b80,
-    0x92969a,
-    0x62676d,
-    0xa09b8c
-  ];
+  const rockColors = [0x777b80, 0x92969a, 0x62676d, 0xa09b8c];
 
   for (let i = 0; i < 180; i++) {
-
     const x = Math.random() * 760 - 380;
     const z = Math.random() * 760 - 380;
 
-    // Hindari titik spawn dan sungai
     if (Math.hypot(x, z) < 15) continue;
     if (isNearRiver(x, z, 17)) continue;
 
     const rock = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(
-        0.5 + Math.random() * 2,
-        0
-      ),
+      new THREE.DodecahedronGeometry(0.5 + Math.random() * 2, 0),
       new THREE.MeshStandardMaterial({
-        color: rockColors[
-          Math.floor(Math.random() * rockColors.length)
-        ],
+        color: rockColors[Math.floor(Math.random() * rockColors.length)],
         roughness: 1
       })
     );
 
     rock.position.set(x, 0.35, z);
-
     rock.scale.set(
       0.8 + Math.random(),
       0.5 + Math.random() * 0.8,
@@ -1625,7 +1818,6 @@ function createRocks() {
 
     rock.castShadow = true;
     rock.receiveShadow = true;
-
     scene.add(rock);
   }
 }
@@ -1635,16 +1827,12 @@ function createRocks() {
 // ========================================
 
 function createSun() {
-
   const sun = new THREE.Mesh(
     new THREE.SphereGeometry(13, 32, 32),
-    new THREE.MeshBasicMaterial({
-      color: 0xffe58a
-    })
+    new THREE.MeshBasicMaterial({ color: 0xffe58a })
   );
 
   sun.position.set(-100, 130, -200);
-
   scene.add(sun);
 }
 
@@ -1653,9 +1841,7 @@ function createSun() {
 // ========================================
 
 function createClouds() {
-
   for (let i = 0; i < 25; i++) {
-
     const cloud = new THREE.Group();
 
     const material = new THREE.MeshStandardMaterial({
@@ -1664,13 +1850,8 @@ function createClouds() {
     });
 
     for (let j = 0; j < 5; j++) {
-
       const puff = new THREE.Mesh(
-        new THREE.SphereGeometry(
-          3 + Math.random() * 2,
-          12,
-          12
-        ),
+        new THREE.SphereGeometry(3 + Math.random() * 2, 12, 12),
         material
       );
 
@@ -1690,7 +1871,6 @@ function createClouds() {
     );
 
     scene.add(cloud);
-
     clouds.push(cloud);
   }
 }
@@ -1700,51 +1880,33 @@ function createClouds() {
 // ========================================
 
 function createTrees() {
-
   for (let i = 0; i < 90; i++) {
-
     const x = Math.random() * 400 - 200;
     const z = Math.random() * 400 - 200;
 
-    // Hindari spawn dan sungai
     if (Math.hypot(x, z) < 18) continue;
     if (isNearRiver(x, z, 18)) continue;
 
     const tree = new THREE.Group();
 
     const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(
-        0.35,
-        0.5,
-        4,
-        8
-      ),
-      new THREE.MeshStandardMaterial({
-        color: 0x79502c
-      })
+      new THREE.CylinderGeometry(0.35, 0.5, 4, 8),
+      new THREE.MeshStandardMaterial({ color: 0x79502c })
     );
 
     trunk.position.y = 2;
 
     const leaves = new THREE.Mesh(
-      new THREE.SphereGeometry(
-        2.5,
-        10,
-        10
-      ),
-      new THREE.MeshStandardMaterial({
-        color: 0x247c39
-      })
+      new THREE.SphereGeometry(2.5, 10, 10),
+      new THREE.MeshStandardMaterial({ color: 0x247c39 })
     );
 
     leaves.position.y = 5;
-
     trunk.castShadow = true;
     leaves.castShadow = true;
 
     tree.add(trunk);
     tree.add(leaves);
-
     tree.position.set(x, 0, z);
 
     scene.add(tree);
@@ -1752,18 +1914,226 @@ function createTrees() {
 }
 
 // ========================================
+// CHAT BUBBLE DI ATAS KEPALA
+// ========================================
+
+function createChatBubble(character, message) {
+  if (!character) return;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 160;
+
+  const ctx = canvas.getContext("2d");
+
+  ctx.fillStyle = "rgba(255,255,255,0.96)";
+  ctx.beginPath();
+  ctx.roundRect(10, 8, 492, 125, 28);
+  ctx.fill();
+
+  ctx.fillStyle = "#202b3c";
+  ctx.font = "bold 34px Arial";
+  ctx.textAlign = "center";
+
+  let text = message;
+  while (ctx.measureText(text).width > 440 && text.length > 3) {
+    text = text.slice(0, -1);
+  }
+
+  if (text !== message) text += "...";
+
+  ctx.fillText(text, 256, 82);
+
+  const texture = new THREE.CanvasTexture(canvas);
+
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: texture,
+      transparent: true,
+      depthTest: false
+    })
+  );
+
+  sprite.position.set(0, 4.8, 0);
+  sprite.scale.set(3.4, 1.05, 1);
+
+  character.add(sprite);
+
+  const old = character.userData.chatBubble;
+
+  if (old) {
+    character.remove(old);
+    old.material.map?.dispose();
+    old.material.dispose();
+  }
+
+  character.userData.chatBubble = sprite;
+  character.userData.chatBubbleTimer = 4;
+}
+
+function createChatSystem() {
+  chatPanel = document.getElementById("chatPanel");
+  chatMessages = document.getElementById("chatMessages");
+  chatInput = document.getElementById("chatInput");
+  chatSend = document.getElementById("chatSend");
+
+  if (!chatPanel || !chatMessages || !chatInput || !chatSend) {
+    console.warn("Elemen chat tidak ditemukan. Periksa index.html.");
+    return;
+  }
+
+  chatPanel.style.position = "fixed";
+  chatPanel.style.top = "12px";
+  chatPanel.style.left = "12px";
+  chatPanel.style.right = "auto";
+  chatPanel.style.bottom = "auto";
+  chatPanel.style.zIndex = "40";
+
+  function sendChat() {
+    const message = chatInput.value.trim();
+    if (!message) return;
+
+    addChatLine(username, message);
+
+    createChatBubble(player, message);
+
+    // Jika multiplayer.js memiliki fungsi chat, gunakan.
+    if (multiplayer && isMultiplayerMode && typeof multiplayer.sendChat === "function") {
+      multiplayer.sendChat(message);
+    }
+
+    chatInput.value = "";
+  }
+
+  chatSend.onclick = sendChat;
+
+  chatInput.onkeydown = e => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      sendChat();
+    }
+  };
+}
+
+function addChatLine(name, message) {
+  if (!chatMessages) return;
+
+  const line = document.createElement("div");
+  line.className = "chibi-chat-line";
+
+  const strong = document.createElement("b");
+  strong.textContent = name + ": ";
+
+  const span = document.createElement("span");
+  span.textContent = message;
+
+  line.appendChild(strong);
+  line.appendChild(span);
+
+  chatMessages.appendChild(line);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+// ========================================
+// DARAH
+// ========================================
+
+function createHealthUI() {
+  let ui = document.getElementById("chibiGameInfo");
+
+  if (!ui) {
+    ui = document.createElement("div");
+    ui.id = "chibiGameInfo";
+    document.body.appendChild(ui);
+  }
+
+  updateHealthUI();
+}
+
+function updateHealthUI() {
+  const ui = document.getElementById("chibiGameInfo");
+  if (!ui) return;
+
+  ui.innerHTML = `
+    <div>❤️ ${Math.max(0, Math.ceil(playerHealth))}/${maxHealth}</div>
+    <div style="width:110px;height:8px;background:#333;border-radius:8px;overflow:hidden;margin-top:3px">
+      <div style="width:${Math.max(0, playerHealth / maxHealth * 100)}%;height:100%;background:#32df56"></div>
+    </div>
+    <div style="margin-top:4px">🪙 ${coins}</div>
+  `;
+}
+
+function damagePlayer(amount) {
+  if (isDefending && hasShield) {
+    amount *= 0.15;
+  }
+
+  playerHealth = Math.max(0, playerHealth - amount);
+  updateHealthUI();
+
+  if (playerHealth <= 0) {
+    playerHealth = maxHealth;
+    player.position.set(0, 0, 0);
+    velocityY = 0;
+    isJumping = false;
+    updateHealthUI();
+    addChatLine("SYSTEM", "Kamu telah respawn!");
+  }
+}
+
+// ========================================
+// TOMBOL BERTAHAN
+// ========================================
+
+function createDefendButton() {
+  let button = document.getElementById("defendButton");
+
+  if (!button) {
+    button = document.createElement("button");
+    button.id = "defendButton";
+    button.textContent = "TANGKIS";
+    document.body.appendChild(button);
+  }
+
+  button.style.display = hasShield ? "block" : "none";
+  button.style.touchAction = "none";
+
+  button.onpointerdown = e => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (!hasShield) return;
+
+    isDefending = true;
+    if (player?.userData.shield) {
+      player.userData.shield.rotation.x = -0.6;
+      player.userData.shield.position.z = 0.35;
+    }
+  };
+
+  const stop = () => {
+    isDefending = false;
+
+    if (player?.userData.shield) {
+      player.userData.shield.rotation.x = -0.1;
+      player.userData.shield.position.z = 0.18;
+    }
+  };
+
+  button.onpointerup = stop;
+  button.onpointercancel = stop;
+  button.onlostpointercapture = stop;
+}
+
+// ========================================
 // KARAKTER CHIBI
 // ========================================
 
 function createChibi(name) {
-
   const character = new THREE.Group();
 
-  // Pivot untuk gerakan salto
   const bodyPivot = new THREE.Group();
-
   bodyPivot.position.y = 1.5;
-
   character.add(bodyPivot);
 
   const skin = new THREE.MeshStandardMaterial({
@@ -1798,33 +2168,25 @@ function createChibi(name) {
     color: 0xffffff
   });
 
-  // BADAN
   const body = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.48, 0.65, 5, 12),
     clothes
   );
 
   body.position.y = 1.35 - 1.5;
-
   body.castShadow = true;
-
   bodyPivot.add(body);
 
-  // KEPALA
   const head = new THREE.Mesh(
     new THREE.SphereGeometry(0.7, 24, 24),
     skin
   );
 
   head.position.y = 2.65 - 1.5;
-
   head.scale.set(1, 1.05, 0.95);
-
   head.castShadow = true;
-
   bodyPivot.add(head);
 
-  // RAMBUT
   const hair = new THREE.Mesh(
     new THREE.SphereGeometry(
       0.72,
@@ -1839,23 +2201,15 @@ function createChibi(name) {
   );
 
   hair.position.y = 2.92 - 1.5;
-
   bodyPivot.add(hair);
 
-  // MATA
   for (const x of [-0.24, 0.24]) {
-
     const eye = new THREE.Mesh(
       new THREE.SphereGeometry(0.075, 12, 12),
       dark
     );
 
-    eye.position.set(
-      x,
-      2.7 - 1.5,
-      0.63
-    );
-
+    eye.position.set(x, 2.7 - 1.5, 0.63);
     bodyPivot.add(eye);
 
     const shine = new THREE.Mesh(
@@ -1863,31 +2217,20 @@ function createChibi(name) {
       white
     );
 
-    shine.position.set(
-      x - 0.02,
-      2.73 - 1.5,
-      0.69
-    );
-
+    shine.position.set(x - 0.02, 2.73 - 1.5, 0.69);
     bodyPivot.add(shine);
   }
-
-  // ========================================
-  // TANGAN
-  // ========================================
 
   const leftArm = new THREE.Group();
   const rightArm = new THREE.Group();
 
   function makeArm(group) {
-
     const arm = new THREE.Mesh(
       new THREE.CapsuleGeometry(0.16, 0.48, 4, 8),
       armMaterial
     );
 
     arm.position.y = -0.25;
-
     group.add(arm);
 
     const hand = new THREE.Mesh(
@@ -1896,74 +2239,43 @@ function createChibi(name) {
     );
 
     hand.position.y = -0.53;
-
     group.add(hand);
   }
 
   makeArm(leftArm);
   makeArm(rightArm);
 
-  leftArm.position.set(
-    -0.62,
-    1.65 - 1.5,
-    0
-  );
-
-  rightArm.position.set(
-    0.62,
-    1.65 - 1.5,
-    0
-  );
+  leftArm.position.set(-0.62, 1.65 - 1.5, 0);
+  rightArm.position.set(0.62, 1.65 - 1.5, 0);
 
   bodyPivot.add(leftArm);
   bodyPivot.add(rightArm);
-
-  // ========================================
-  // KAKI
-  // ========================================
 
   const leftLeg = new THREE.Group();
   const rightLeg = new THREE.Group();
 
   function makeLeg(group) {
-
     const leg = new THREE.Mesh(
       new THREE.CapsuleGeometry(0.19, 0.5, 4, 8),
       legMaterial
     );
 
     leg.position.y = -0.35;
-
     group.add(leg);
   }
 
   makeLeg(leftLeg);
   makeLeg(rightLeg);
 
-  leftLeg.position.set(
-    -0.25,
-    0.85 - 1.5,
-    0
-  );
-
-  rightLeg.position.set(
-    0.25,
-    0.85 - 1.5,
-    0
-  );
+  leftLeg.position.set(-0.25, 0.85 - 1.5, 0);
+  rightLeg.position.set(0.25, 0.85 - 1.5, 0);
 
   bodyPivot.add(leftLeg);
   bodyPivot.add(rightLeg);
 
-  // ========================================
-  // DATA ANIMASI DAN CUSTOM
-  // ========================================
-
   character.userData.bodyPivot = bodyPivot;
-
   character.userData.leftArm = leftArm;
   character.userData.rightArm = rightArm;
-
   character.userData.leftLeg = leftLeg;
   character.userData.rightLeg = rightLeg;
 
@@ -1973,70 +2285,139 @@ function createChibi(name) {
   character.userData.legMaterial = legMaterial;
 
   const accessoryRoot = new THREE.Group();
-
   bodyPivot.add(accessoryRoot);
-
   character.userData.accessoryRoot = accessoryRoot;
 
-  // Custom hanya untuk karakter pemain sendiri
   if (name === username) {
     applyCustomization(character);
   }
 
-  // ========================================
-  // NAMA PEMAIN
-  // ========================================
-
+  // Nama tanpa kotak hitam
   const labelCanvas = document.createElement("canvas");
-
   labelCanvas.width = 512;
-  labelCanvas.height = 128;
+  labelCanvas.height = 160;
 
   const ctx = labelCanvas.getContext("2d");
+  ctx.clearRect(0, 0, 512, 160);
 
-  ctx.fillStyle = "rgba(0,0,0,0.65)";
-
-  if (ctx.roundRect) {
-
-    ctx.beginPath();
-
-    ctx.roundRect(
-      15,
-      15,
-      482,
-      98,
-      25
-    );
-
-    ctx.fill();
-
-  } else {
-
-    ctx.fillRect(15, 15, 482, 98);
-  }
-
-  ctx.font = "bold 48px Arial";
+  ctx.font = "bold 54px Arial";
   ctx.textAlign = "center";
-  ctx.fillStyle = "#ffffff";
+  ctx.textBaseline = "middle";
 
-  ctx.fillText(name, 256, 78);
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = "rgba(0,0,0,0.7)";
+  ctx.strokeText(name, 256, 50);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(name, 256, 50);
+
+  // Bar darah di bawah nama
+  ctx.fillStyle = "rgba(20,20,20,0.8)";
+  ctx.beginPath();
+  ctx.roundRect(116, 100, 280, 18, 9);
+  ctx.fill();
+
+  ctx.fillStyle = "#35e45c";
+  ctx.beginPath();
+  ctx.roundRect(119, 103, 274, 12, 6);
+  ctx.fill();
 
   const texture = new THREE.CanvasTexture(labelCanvas);
 
   const label = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: texture,
-      transparent: true
+      transparent: true,
+      depthTest: false
     })
   );
 
   label.position.y = 4;
-
-  label.scale.set(3.5, 0.9, 1);
-
+  label.scale.set(3.5, 1.1, 1);
   character.add(label);
 
+  character.userData.nameLabel = label;
+
   return character;
+}
+
+// ========================================
+// AI BOT MODE MAIN SEKARANG
+// ========================================
+
+function spawnBots() {
+  if (!scene || bots.length > 0) return;
+
+  const botNames = [
+    "ChibiBot",
+    "KnightAI",
+    "NinjaAI",
+    "Warrior",
+    "RoboChibi",
+    "PlayerAI"
+  ];
+
+  for (let i = 0; i < botNames.length; i++) {
+    const bot = createChibi(botNames[i]);
+
+    bot.position.set(
+      Math.random() * 35 - 17,
+      0,
+      Math.random() * 35 - 17
+    );
+
+    bot.userData.isBot = true;
+    bot.userData.botAttackTimer = 1 + Math.random() * 2;
+    bot.userData.botMoveTimer = 0;
+    bot.userData.botDirection = Math.random() * Math.PI * 2;
+
+    scene.add(bot);
+    bots.push(bot);
+  }
+}
+
+function updateBots(delta) {
+  if (!player || isMultiplayerMode) return;
+
+  for (const bot of bots) {
+    const dx = player.position.x - bot.position.x;
+    const dz = player.position.z - bot.position.z;
+    const distance = Math.hypot(dx, dz);
+
+    bot.userData.botMoveTimer -= delta;
+
+    if (bot.userData.botMoveTimer <= 0) {
+      bot.userData.botMoveTimer = 1 + Math.random() * 2;
+      bot.userData.botDirection = Math.random() * Math.PI * 2;
+    }
+
+    if (distance > 2.5) {
+      const speed = distance < 18 ? 3.5 : 1.5;
+
+      if (distance < 18) {
+        bot.position.x += dx / distance * speed * delta;
+        bot.position.z += dz / distance * speed * delta;
+      } else {
+        bot.position.x += Math.sin(bot.userData.botDirection) * speed * delta;
+        bot.position.z += Math.cos(bot.userData.botDirection) * speed * delta;
+      }
+
+      bot.rotation.y = Math.atan2(dx, dz);
+      bot.userData.leftLeg.rotation.x = Math.sin(clock.elapsedTime * 7) * 0.45;
+      bot.userData.rightLeg.rotation.x = -bot.userData.leftLeg.rotation.x;
+    } else {
+      bot.userData.botAttackTimer -= delta;
+
+      if (bot.userData.botAttackTimer <= 0) {
+        bot.userData.botAttackTimer = 2;
+        damagePlayer(8 + Math.random() * 5);
+
+        bot.userData.rightArm.rotation.x = -1.4;
+
+        addChatLine(bot.userData.botName || "BOT", "Serang!");
+      }
+    }
+  }
 }
 
 // ========================================
@@ -2044,15 +2425,10 @@ function createChibi(name) {
 // ========================================
 
 function createControls() {
-
   const joystick = document.getElementById("joystick");
   const jumpButton = document.getElementById("jumpButton");
   const attackButton = document.getElementById("attackButton");
   const cameraButton = document.getElementById("cameraButton");
-
-  // ========================================
-  // ANALOG
-  // ========================================
 
   const knob = document.createElement("div");
 
@@ -2069,36 +2445,28 @@ function createControls() {
   `;
 
   joystick.style.touchAction = "none";
-
   joystick.appendChild(knob);
 
   let joyPointer = null;
 
   joystick.addEventListener("pointerdown", e => {
-
     e.preventDefault();
     e.stopPropagation();
 
     if (joyPointer !== null) return;
 
     joyPointer = e.pointerId;
-
     joystick.setPointerCapture(e.pointerId);
-
     updateJoystick(e);
   });
 
   joystick.addEventListener("pointermove", e => {
-
     if (e.pointerId !== joyPointer) return;
-
     e.preventDefault();
-
     updateJoystick(e);
   });
 
   function updateJoystick(e) {
-
     const rect = joystick.getBoundingClientRect();
 
     const centerX = rect.width / 2;
@@ -2108,29 +2476,29 @@ function createControls() {
     let dy = e.clientY - rect.top - centerY;
 
     const distance = Math.hypot(dx, dy);
-
     const max = 35;
 
     if (distance > max) {
-
       dx = dx / distance * max;
       dy = dy / distance * max;
     }
 
-    moveX = dx / max;
-    moveY = dy / max;
+    joystickX = dx / max;
+    joystickY = dy / max;
+
+    refreshMovementInput();
 
     knob.style.transform = `translate(${dx}px, ${dy}px)`;
   }
 
   function resetJoystick(e) {
-
     if (e.pointerId !== joyPointer) return;
 
     joyPointer = null;
+    joystickX = 0;
+    joystickY = 0;
 
-    moveX = 0;
-    moveY = 0;
+    refreshMovementInput();
 
     knob.style.transform = "translate(0px,0px)";
   }
@@ -2139,168 +2507,136 @@ function createControls() {
   joystick.addEventListener("pointercancel", resetJoystick);
 
   joystick.addEventListener("lostpointercapture", () => {
-
     joyPointer = null;
-
-    moveX = 0;
-    moveY = 0;
-
+    joystickX = 0;
+    joystickY = 0;
+    refreshMovementInput();
     knob.style.transform = "translate(0px,0px)";
   });
 
-  // ========================================
-  // KAMERA DENGAN GESER LAYAR
-  // ========================================
-
+  // Kamera
   let lookPointer = null;
-
   let lastX = 0;
   let lastY = 0;
 
   renderer.domElement.style.touchAction = "none";
 
   renderer.domElement.addEventListener("pointerdown", e => {
-
     if (lookPointer !== null) return;
 
     lookPointer = e.pointerId;
-
     lastX = e.clientX;
     lastY = e.clientY;
   });
 
   renderer.domElement.addEventListener("pointermove", e => {
-
     if (e.pointerId !== lookPointer) return;
 
     const dx = e.clientX - lastX;
     const dy = e.clientY - lastY;
 
     cameraYaw -= dx * 0.005;
-
     cameraPitch -= dy * 0.004;
 
-    cameraPitch = THREE.MathUtils.clamp(
-      cameraPitch,
-      -0.15,
-      1.1
-    );
+    cameraPitch = THREE.MathUtils.clamp(cameraPitch, -0.15, 1.1);
 
     lastX = e.clientX;
     lastY = e.clientY;
   });
 
-  function stopLook(e) {
-
-    if (e.pointerId === lookPointer) {
-      lookPointer = null;
-    }
-  }
+  const stopLook = e => {
+    if (e.pointerId === lookPointer) lookPointer = null;
+  };
 
   renderer.domElement.addEventListener("pointerup", stopLook);
   renderer.domElement.addEventListener("pointercancel", stopLook);
 
-  // ========================================
-  // KEYBOARD
-  // ========================================
-
+  // Keyboard
   const keys = {};
 
   window.addEventListener("keydown", e => {
-
     keys[e.key.toLowerCase()] = true;
 
-    moveX =
+    keyboardX =
       (keys["d"] || keys["arrowright"] ? 1 : 0) -
       (keys["a"] || keys["arrowleft"] ? 1 : 0);
 
-    moveY =
+    keyboardY =
       (keys["s"] || keys["arrowdown"] ? 1 : 0) -
       (keys["w"] || keys["arrowup"] ? 1 : 0);
+
+    refreshMovementInput();
   });
 
   window.addEventListener("keyup", e => {
-
     keys[e.key.toLowerCase()] = false;
 
-    moveX =
+    keyboardX =
       (keys["d"] || keys["arrowright"] ? 1 : 0) -
       (keys["a"] || keys["arrowleft"] ? 1 : 0);
 
-    moveY =
+    keyboardY =
       (keys["s"] || keys["arrowdown"] ? 1 : 0) -
       (keys["w"] || keys["arrowup"] ? 1 : 0);
+
+    refreshMovementInput();
   });
 
-  // ========================================
-  // LOMPAT DAN DOUBLE TAP SALTO
-  // ========================================
+  window.addEventListener("blur", () => {
+    joystickX = 0;
+    joystickY = 0;
+    keyboardX = 0;
+    keyboardY = 0;
+    refreshMovementInput();
+  });
 
+  // Lompat dan salto
   jumpButton.style.touchAction = "none";
 
   jumpButton.onpointerdown = e => {
-
     e.preventDefault();
     e.stopPropagation();
 
     const now = performance.now();
 
-    // Tekan kedua saat masih di udara
     if (
       isJumping &&
       lastJumpPress > 0 &&
       now - lastJumpPress <= jumpDoubleTapTime &&
       !isSalto
     ) {
-
       isSalto = true;
-
       saltoProgress = 0;
-
-      velocityY = 12.5;
-
+      velocityY = 16;
       lastJumpPress = 0;
-
       return;
     }
 
-    // Lompat pertama
     if (!isJumping) {
-
-      velocityY = 8;
-
+      velocityY = isSwimming() ? 5 : 9.5;
       isJumping = true;
-
       lastJumpPress = now;
-
       isSalto = false;
-
       saltoProgress = 0;
     }
   };
 
-  // ========================================
-  // SERANG
-  // ========================================
-
+  // Serang
   attackButton.style.touchAction = "none";
 
   attackButton.onpointerdown = e => {
-
     e.preventDefault();
     e.stopPropagation();
+
+    if (isDefending) return;
 
     attackTime = 0.35;
   };
 
-  // ========================================
-  // GANTI KAMERA
-  // ========================================
-
+  // Kamera putar
   cameraButton.style.touchAction = "none";
 
   cameraButton.onpointerdown = e => {
-
     e.preventDefault();
     e.stopPropagation();
 
@@ -2313,11 +2649,9 @@ function createControls() {
 // ========================================
 
 function updateCamera() {
-
   if (!player) return;
 
   const distance = 8;
-
   const horizontal = Math.cos(cameraPitch) * distance;
 
   const target = new THREE.Vector3(
@@ -2340,23 +2674,15 @@ function updateCamera() {
 // ========================================
 
 function updateGame(delta) {
-
   if (!player) return;
+
+  const swimming = isSwimming();
 
   const moving =
     Math.abs(moveX) > 0.05 ||
     Math.abs(moveY) > 0.05;
 
-  // ========================================
-  // GERAKAN BERDASARKAN KAMERA
-  // ========================================
-
-  const direction = new THREE.Vector3(
-    moveX,
-    0,
-    moveY
-  );
-
+  const direction = new THREE.Vector3(moveX, 0, moveY);
   direction.normalize();
 
   const forward = new THREE.Vector3(
@@ -2374,52 +2700,35 @@ function updateGame(delta) {
   const movement = new THREE.Vector3();
 
   movement.addScaledVector(right, direction.x);
-
   movement.addScaledVector(forward, -direction.z);
 
   if (movement.length() > 0) {
-
     movement.normalize();
 
-    player.position.addScaledVector(
-      movement,
-      world.speed * delta
-    );
+    const speed = swimming ? world.speed * 0.55 : world.speed;
 
-    // Karakter menghadap arah gerakan maju
-    if (moveY <= 0) {
+    player.position.addScaledVector(movement, speed * delta);
 
-      player.rotation.y = Math.atan2(
-        movement.x,
-        movement.z
-      );
-    }
+    player.position.x = THREE.MathUtils.clamp(player.position.x, -495, 495);
+    player.position.z = THREE.MathUtils.clamp(player.position.z, -495, 495);
+
+    player.rotation.y = Math.atan2(movement.x, movement.z);
   }
 
-  // ========================================
-  // ANIMASI BERJALAN
-  // ========================================
-
-  const t = clock.elapsedTime * 12;
+  const t = clock.elapsedTime * (swimming ? 7 : 12);
 
   const leftArm = player.userData.leftArm;
   const rightArm = player.userData.rightArm;
-
   const leftLeg = player.userData.leftLeg;
   const rightLeg = player.userData.rightLeg;
 
   if (moving) {
-
     leftLeg.rotation.x = Math.sin(t) * 0.7;
-
     rightLeg.rotation.x = Math.sin(t + Math.PI) * 0.7;
 
     leftArm.rotation.x = Math.sin(t + Math.PI) * 0.55;
-
     rightArm.rotation.x = Math.sin(t) * 0.55;
-
   } else {
-
     leftLeg.rotation.x = 0;
     rightLeg.rotation.x = 0;
 
@@ -2427,22 +2736,22 @@ function updateGame(delta) {
     rightArm.rotation.x = 0;
   }
 
-  // ========================================
-  // LOMPAT DAN GRAVITASI
-  // ========================================
+  // Animasi berenang
+  if (swimming && !isJumping) {
+    player.position.y = 0.05 + Math.sin(clock.elapsedTime * 4) * 0.08;
 
+    leftArm.rotation.x = Math.sin(clock.elapsedTime * 5) * 0.8;
+    rightArm.rotation.x = Math.sin(clock.elapsedTime * 5 + Math.PI) * 0.8;
+    leftLeg.rotation.x = Math.sin(clock.elapsedTime * 5 + Math.PI) * 0.5;
+    rightLeg.rotation.x = Math.sin(clock.elapsedTime * 5) * 0.5;
+  }
+
+  // Gravitasi
   if (isJumping) {
-
     player.position.y += velocityY * delta;
-
     velocityY -= 26 * delta;
 
-    // ========================================
-    // ANIMASI SALTO
-    // ========================================
-
     if (isSalto) {
-
       saltoProgress += delta / saltoDuration;
 
       const bodyPivot = player.userData.bodyPivot;
@@ -2451,54 +2760,52 @@ function updateGame(delta) {
         Math.PI * 2 * Math.min(saltoProgress, 1);
 
       if (saltoProgress >= 1) {
-
         isSalto = false;
-
         saltoProgress = 0;
-
         bodyPivot.rotation.x = 0;
       }
     }
 
-    // ========================================
-    // MENDARAT
-    // ========================================
-
-    if (player.position.y <= 0) {
-
-      player.position.y = 0;
+    if (player.position.y <= (swimming ? 0.05 : 0)) {
+      player.position.y = swimming ? 0.05 : 0;
 
       velocityY = 0;
-
       isJumping = false;
-
       isSalto = false;
-
       saltoProgress = 0;
-
       lastJumpPress = 0;
 
       player.userData.bodyPivot.rotation.x = 0;
     }
   }
 
-  // ========================================
-  // ANIMASI SERANG
-  // ========================================
-
+  // Serang
   if (attackTime > 0) {
-
     attackTime -= delta;
 
-    rightArm.rotation.x = -1.5;
+    if (!isDefending) {
+      rightArm.rotation.x = -1.5;
+    }
   }
 
-  // ========================================
-  // AWAN BERGERAK
-  // ========================================
+  // Chat bubble timer
+  if (player.userData.chatBubbleTimer > 0) {
+    player.userData.chatBubbleTimer -= delta;
 
+    if (player.userData.chatBubbleTimer <= 0) {
+      const bubble = player.userData.chatBubble;
+
+      if (bubble) {
+        player.remove(bubble);
+        bubble.material.map?.dispose();
+        bubble.material.dispose();
+        player.userData.chatBubble = null;
+      }
+    }
+  }
+
+  // Awan
   for (const cloud of clouds) {
-
     cloud.position.x += delta * 1.2;
 
     if (cloud.position.x > 300) {
@@ -2506,6 +2813,7 @@ function updateGame(delta) {
     }
   }
 
+  updateBots(delta);
   updateCamera();
 }
 
@@ -2514,24 +2822,28 @@ function updateGame(delta) {
 // ========================================
 
 function animate() {
+  if (animationId !== null) return;
 
-  animationId = requestAnimationFrame(animate);
+  function loop() {
+    animationId = requestAnimationFrame(loop);
 
-  const delta = Math.min(clock.getDelta(), 0.05);
+    if (!renderer || !scene || !camera) return;
 
-  if (!isPaused) {
+    const delta = Math.min(clock.getDelta(), 0.05);
 
-    updateGame(delta);
+    if (!isPaused) {
+      updateGame(delta);
 
-    if (multiplayer) {
-
-      multiplayer.sendState();
-
-      multiplayer.updateRemotePlayers(delta);
+      if (multiplayer && isMultiplayerMode) {
+        multiplayer.sendState();
+        multiplayer.updateRemotePlayers(delta);
+      }
     }
+
+    renderer.render(scene, camera);
   }
 
-  renderer.render(scene, camera);
+  animationId = requestAnimationFrame(loop);
 }
 
 // ========================================
@@ -2539,14 +2851,12 @@ function animate() {
 // ========================================
 
 function resizeGame() {
-
   if (!renderer || !camera) return;
 
   const width = window.innerWidth;
   const height = window.innerHeight;
 
   camera.aspect = width / height;
-
   camera.updateProjectionMatrix();
 
   renderer.setSize(width, height);
