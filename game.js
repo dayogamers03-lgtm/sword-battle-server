@@ -1,10 +1,9 @@
-   
-import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
+ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 import { sb } from "./config.js";
 import { MultiplayerClient } from "./multiplayer.js";
 
 // ========================================
-// CHIBI KINGDOM PVP - GAME ENGINE
+// CHIBI KINGDOM PVP - MULTIPLAYER ONLY
 // ========================================
 
 console.log("CHIBI KINGDOM PVP STARTED");
@@ -45,11 +44,8 @@ const world = {
 };
 
 const clouds = [];
-const bots = [];
 const chatBubbles = [];
 const remoteCharacters = new Map();
-
-const BOT_LIMIT = 12;
 
 function storageGet(key, fallback = null) {
   try {
@@ -74,7 +70,10 @@ function cloneData(data) {
 
 function loadOwnedItems() {
   try {
-    const data = JSON.parse(storageGet("chibiOwnedItems", '["sword"]'));
+    const data = JSON.parse(
+      storageGet("chibiOwnedItems", '["sword"]')
+    );
+
     return Array.isArray(data) ? data : ["sword"];
   } catch {
     return ["sword"];
@@ -128,7 +127,10 @@ const defaultCustomization = {
 
 function loadCustomization() {
   try {
-    const saved = JSON.parse(storageGet("chibiCustomization", "null"));
+    const saved = JSON.parse(
+      storageGet("chibiCustomization", "null")
+    );
+
     if (!saved) return cloneData(defaultCustomization);
 
     return {
@@ -227,7 +229,7 @@ function updateHUD() {
     </div>
     <div>🪙 Koin: ${coins}</div>
     <div>⭐ Level: ${level}</div>
-    <div>⚔️ Kalahkan: ${kills}</div>
+    <div>⚔️ Kalahkan pemain: ${kills}</div>
   `;
 }
 
@@ -239,7 +241,12 @@ function gainExperience(amount) {
     level++;
     playerMaxHealth += 10;
     playerHealth = playerMaxHealth;
-    addChatMessage("SYSTEM", "LEVEL NAIK! Level " + level, true);
+
+    addChatMessage(
+      "SYSTEM",
+      "LEVEL NAIK! Level " + level,
+      true
+    );
   }
 
   saveProgress();
@@ -258,7 +265,8 @@ function createWeapon(type) {
   const group = new THREE.Group();
 
   const metal = new THREE.MeshStandardMaterial({
-    color: type === "sword" ? 0xdce8f5 :
+    color:
+      type === "sword" ? 0xdce8f5 :
       type === "sickle" ? 0xb8c7d8 : 0x80512c,
     metalness: 0.75,
     roughness: 0.3
@@ -359,7 +367,9 @@ function createShield() {
 
 // KIRI = SENJATA, KANAN = PERISAI
 function attachEquipment(character) {
-  if (!character?.userData?.rightArm || !character?.userData?.leftArm) return;
+  if (!character?.userData?.rightArm || !character?.userData?.leftArm) {
+    return;
+  }
 
   const right = character.userData.rightArm;
   const left = character.userData.leftArm;
@@ -462,7 +472,11 @@ function addAccessory(character, type, model, color) {
     metalness: type === "armor" || type === "hat" ? 0.45 : 0.1
   });
 
-  const add = (geometry, x, y, z, sx = 1, sy = 1, sz = 1, mat = material) => {
+  const add = (
+    geometry, x, y, z,
+    sx = 1, sy = 1, sz = 1,
+    mat = material
+  ) => {
     const mesh = new THREE.Mesh(geometry, mat);
     mesh.position.set(x, y, z);
     mesh.scale.set(sx, sy, sz);
@@ -527,6 +541,7 @@ function addAccessory(character, type, model, color) {
 
     if (model === "skull") {
       add(new THREE.BoxGeometry(0.22, 0.12, 0.07), 0, 0.83, 0.82, 1, 1, 1, dark);
+
       for (let i = -1; i <= 1; i++) {
         add(new THREE.BoxGeometry(0.06, 0.15, 0.06), i * 0.1, 0.75, 0.84, 1, 1, 1, dark);
       }
@@ -605,10 +620,21 @@ function applySkinData(character, skinData) {
 
   const data = character.userData;
 
-  if (data.bodyMaterial) data.bodyMaterial.color.set(skinData.body || defaultCustomization.body);
-  if (data.armMaterial) data.armMaterial.color.set(skinData.body || defaultCustomization.body);
-  if (data.handMaterial) data.handMaterial.color.set(skinData.hands || defaultCustomization.hands);
-  if (data.legMaterial) data.legMaterial.color.set(skinData.feet || defaultCustomization.feet);
+  if (data.bodyMaterial) {
+    data.bodyMaterial.color.set(skinData.body || defaultCustomization.body);
+  }
+
+  if (data.armMaterial) {
+    data.armMaterial.color.set(skinData.body || defaultCustomization.body);
+  }
+
+  if (data.handMaterial) {
+    data.handMaterial.color.set(skinData.hands || defaultCustomization.hands);
+  }
+
+  if (data.legMaterial) {
+    data.legMaterial.color.set(skinData.feet || defaultCustomization.feet);
+  }
 
   if (data.accessoryRoot) {
     data.accessoryRoot.clear();
@@ -707,6 +733,7 @@ function startCustomPreview() {
 
   canvas.onpointermove = e => {
     if (!dragging || !previewCharacter) return;
+
     previewCharacter.rotation.y += (e.clientX - lastX) * 0.01;
     lastX = e.clientX;
   };
@@ -732,11 +759,9 @@ function openCustomization(content) {
   stopCustomPreview();
 
   content.innerHTML = `
-    <div class="custom-layout">
-      <div class="custom-preview">
-        <canvas id="customPreviewCanvas" style="width:100%;height:280px"></canvas>
-        <div class="custom-preview-label">PREVIEW KARAKTER</div>
-      </div>
+    <div class="custom-preview-wrap">
+      <h3>PREVIEW KARAKTER</h3>
+      <canvas id="customPreviewCanvas"></canvas>
 
       <div class="custom-section">
         <h3>MODEL AKSESORI</h3>
@@ -958,7 +983,7 @@ function openFeature(name) {
       <h3>LEVEL ${level}</h3>
       <p>EXP: ${exp}/${level * 100}</p>
       <p>KOIN: ${coins}</p>
-      <p>KALAHKAN BOT: ${kills}</p>
+      <p>KALAHKAN PEMAIN: ${kills}</p>
       <p>HP MAKSIMAL: ${playerMaxHealth}</p>
     `;
   }
@@ -1038,19 +1063,13 @@ async function openFriendsMenu(content) {
   content.innerHTML = `
     <h3>👥 PERTEMANAN</h3>
     <p>Cari pemain untuk menambahkan teman.</p>
-
     <input id="friendSearch" placeholder="Masukkan username">
     <button id="searchFriendButton">CARI PEMAIN</button>
-
     <div id="friendSearchResults"></div>
-
     <hr style="margin:15px 0;border-color:#7160a9">
-
     <h3>📩 PERMINTAAN TEMAN</h3>
     <div id="friendRequestsList">Memuat permintaan...</div>
-
     <hr style="margin:15px 0;border-color:#7160a9">
-
     <h3>💚 DAFTAR TEMAN</h3>
     <div id="friendsList">Memuat teman...</div>
   `;
@@ -1251,10 +1270,14 @@ document.getElementById("featureBackButton").onclick = () => {
 };
 
 // ========================================
-// START GAME
+// START GAME - ONLINE ONLY
 // ========================================
 
-async function startGame(connectMultiplayer = false) {
+async function startGame() {
+  if (!multiplayer && !renderer) {
+    // Renderer dan multiplayer dibuat saat initGame.
+  }
+
   menuScreen.hidden = true;
   document.getElementById("featureScreen").hidden = true;
   gameScreen.hidden = false;
@@ -1269,35 +1292,38 @@ async function startGame(connectMultiplayer = false) {
       menuScreen.hidden = false;
       return;
     }
-  } else {
-    isPaused = false;
-    document.getElementById("pauseMenu").hidden = true;
-    document.getElementById("pauseButton").textContent = "Ⅱ PAUSE";
-    clock.start();
-
-    if (!animationId) animate();
   }
+
+  isPaused = false;
+  document.getElementById("pauseMenu").hidden = true;
+  document.getElementById("pauseButton").textContent = "Ⅱ PAUSE";
+  clock.start();
+
+  if (!animationId) animate();
 
   resizeGame();
 
-  if (connectMultiplayer && multiplayer) {
-    try {
-      const joined = await multiplayer.connect();
+  try {
+    const joined = await multiplayer.connect();
 
-      if (!joined) {
-        alert("Server penuh atau gagal masuk.");
-      } else {
-        multiplayer.updateSkin?.(customization);
-        addChatMessage("SYSTEM", "Berhasil masuk server!", true);
-      }
-    } catch (error) {
-      console.error("Multiplayer error:", error);
-      alert("Gagal terhubung ke server.");
+    if (!joined) {
+      alert("Server penuh atau gagal masuk.");
+      isPaused = true;
+      gameScreen.hidden = true;
+      menuScreen.hidden = false;
+      return;
     }
+
+    multiplayer.updateSkin?.(customization);
+    addChatMessage("SYSTEM", "Berhasil masuk server!", true);
+  } catch (error) {
+    console.error("Multiplayer error:", error);
+    alert("Gagal terhubung ke server.");
+    isPaused = true;
+    gameScreen.hidden = true;
+    menuScreen.hidden = false;
   }
 }
-
-document.getElementById("playButton").onclick = () => startGame(false);
 
 // ========================================
 // PAUSE / HOME
@@ -1380,7 +1406,6 @@ function initGame() {
   player = createChibi(username);
   scene.add(player);
 
-  createBots();
   createHUD();
 
   multiplayer = new MultiplayerClient({
@@ -1395,8 +1420,13 @@ function initGame() {
         applySkinData(remote, data.skin);
       }
 
-      remoteCharacters.set(data.username, remote);
+      const remoteId = data.playerId || data.id || data.username;
+      remote.userData.playerId = remoteId;
+      remote.userData.characterName = data.username || "Player";
+
+      remoteCharacters.set(remoteId, remote);
       scene.add(remote);
+
       return remote;
     },
 
@@ -1420,6 +1450,24 @@ function initGame() {
     onChatMessage: data => {
       const name = data.username || "Player";
       addChatMessage(name, data.message, name === username);
+    },
+
+    onPlayerHit: data => {
+      receivePvPDamage(data);
+    },
+
+    onPlayerKill: data => {
+      kills++;
+      coins += 25;
+      gainExperience(30);
+      saveProgress();
+      updateHUD();
+
+      addChatMessage(
+        "SYSTEM",
+        "Kamu mengalahkan " + (data.victimName || "pemain") + "! +25 koin",
+        true
+      );
     },
 
     onConnectionChange: status => console.log("Server:", status),
@@ -1527,6 +1575,7 @@ function createTrees() {
     );
 
     if (tree.position.length() < 18) continue;
+
     scene.add(tree);
   }
 }
@@ -1723,157 +1772,89 @@ function createChibi(name) {
 }
 
 // ========================================
-// BOTS
+// PVP TARGETING
 // ========================================
 
-function createBot(index) {
-  const bot = createChibi("BOT " + (index + 1));
-
-  const angle = Math.random() * Math.PI * 2;
-  const distance = 15 + Math.random() * 25;
-
-  bot.position.set(
-    Math.cos(angle) * distance,
-    0,
-    Math.sin(angle) * distance
-  );
-
-  bot.userData.isBot = true;
-  bot.userData.botHealth = 100 + index * 15;
-  bot.userData.botMaxHealth = bot.userData.botHealth;
-  bot.userData.botDamage = 8 + index * 2;
-  bot.userData.botSpeed = 3.5 + index * 0.25;
-  bot.userData.botAttackCooldown = Math.random();
-  bot.userData.botRespawnDelay = 0;
-  bot.userData.botIndex = index;
-  bot.userData.isDead = false;
-
-  scene.add(bot);
-  bots.push(bot);
-}
-
-function createBots() {
-  bots.length = 0;
-
-  for (let i = 0; i < BOT_LIMIT; i++) {
-    createBot(i);
+function attackNearestPlayer() {
+  if (!player || !multiplayer || !multiplayer.connected) {
+    addChatMessage("SYSTEM", "Kamu harus masuk server untuk menyerang!", true);
+    return;
   }
-}
 
-function botAttack(bot) {
-  if (bot.userData.botAttackCooldown > 0 || bot.userData.isDead) return;
-
-  bot.userData.botAttackCooldown = 1.4;
-
-  const distance = bot.position.distanceTo(player.position);
-
-  if (distance < 2.2) {
-    const damage = bot.userData.botDamage;
-    const finalDamage = isDefending && hasShield ? damage * 0.2 : damage;
-
-    playerHealth = Math.max(0, playerHealth - finalDamage);
-    updateHUD();
-
-    if (playerHealth <= 0) {
-      isPaused = true;
-
-      addChatMessage("SYSTEM", "Kamu kalah! Kembali ke titik spawn.", true);
-
-      playerHealth = playerMaxHealth;
-      player.position.set(0, 0, 0);
-
-      updateHUD();
-
-      isPaused = false;
-      clock.start();
-    }
-  }
-}
-
-function updateBots(delta) {
-  for (const bot of bots) {
-    if (bot.userData.isDead) {
-      bot.userData.botRespawnDelay -= delta;
-
-      if (bot.userData.botRespawnDelay <= 0) {
-        bot.userData.isDead = false;
-        bot.userData.botHealth = bot.userData.botMaxHealth;
-        bot.visible = true;
-
-        const angle = Math.random() * Math.PI * 2;
-        bot.position.set(Math.cos(angle) * 35, 0, Math.sin(angle) * 35);
-      }
-
-      continue;
-    }
-
-    bot.userData.botAttackCooldown -= delta;
-
-    const distance = bot.position.distanceTo(player.position);
-
-    if (distance > 1.8) {
-      const direction = new THREE.Vector3()
-        .subVectors(player.position, bot.position);
-
-      direction.y = 0;
-      direction.normalize();
-
-      bot.position.addScaledVector(direction, bot.userData.botSpeed * delta);
-      bot.rotation.y = Math.atan2(direction.x, direction.z);
-
-      const t = clock.elapsedTime * 10;
-      bot.userData.leftLeg.rotation.x = Math.sin(t) * 0.5;
-      bot.userData.rightLeg.rotation.x = Math.sin(t + Math.PI) * 0.5;
-    } else {
-      botAttack(bot);
-    }
-  }
-}
-
-function damageNearbyBot() {
   let target = null;
-  let closest = equippedWeapon === "bow" ? 12 : 3.5;
+  let closestDistance = equippedWeapon === "bow" ? 16 : 3.5;
 
-  for (const bot of bots) {
-    if (bot.userData.isDead) continue;
+  for (const [id, character] of remoteCharacters) {
+    if (!character || !character.visible) continue;
 
-    const distance = player.position.distanceTo(bot.position);
+    const distance = player.position.distanceTo(character.position);
 
-    if (distance < closest) {
-      closest = distance;
-      target = bot;
+    if (distance < closestDistance) {
+      closestDistance = distance;
+      target = { id, character };
     }
   }
 
   if (!target) return;
 
-  const damage = equippedWeapon === "sickle"
-    ? 45
-    : equippedWeapon === "bow" ? 30 : 35;
+  const damage =
+    equippedWeapon === "sickle" ? 45 :
+    equippedWeapon === "bow" ? 30 : 35;
 
-  target.userData.botHealth -= damage;
+  if (typeof multiplayer.sendAttack === "function") {
+    multiplayer.sendAttack(target.id, damage, equippedWeapon);
+  } else {
+    console.warn("sendAttack belum tersedia. Perbarui multiplayer.js terlebih dahulu.");
+  }
+}
 
-  if (target.userData.botHealth <= 0) {
-    target.userData.isDead = true;
-    target.userData.botRespawnDelay = 3;
-    target.visible = false;
+// Dipanggil ketika pemain online menerima serangan.
+function receivePvPDamage(data) {
+  if (!data || isPaused || playerHealth <= 0) return;
 
-    kills++;
-    coins += 25;
-    gainExperience(30);
+  const attacker = remoteCharacters.get(data.attackerId);
+  if (!attacker) return;
 
-    for (const bot of bots) {
-      if (!bot.userData.isDead) {
-        bot.userData.botMaxHealth += 5;
-        bot.userData.botDamage += 1;
-        bot.userData.botSpeed += 0.08;
-      }
+  const distance = player.position.distanceTo(attacker.position);
+  const maxDistance = data.weapon === "bow" ? 19 : 5;
+
+  // Pemeriksaan jarak dasar untuk mengurangi serangan palsu.
+  if (distance > maxDistance) return;
+
+  const rawDamage = Math.max(0, Number(data.damage) || 0);
+  const finalDamage = isDefending && hasShield
+    ? rawDamage * 0.2
+    : rawDamage;
+
+  playerHealth = Math.max(0, playerHealth - finalDamage);
+
+  updateHUD();
+
+  if (multiplayer) {
+    multiplayer.updateHealth?.(playerHealth);
+  }
+
+  addChatMessage(
+    "SYSTEM",
+    "Kamu diserang oleh " + (data.attackerName || "pemain") + "!",
+    true
+  );
+
+  if (playerHealth <= 0) {
+    if (multiplayer && typeof multiplayer.sendKill === "function") {
+      multiplayer.sendKill(data.attackerId, username);
     }
 
-    saveProgress();
+    playerHealth = playerMaxHealth;
+    player.position.set(0, 0, 0);
+
     updateHUD();
 
-    addChatMessage("SYSTEM", "BOT dikalahkan! +25 koin", true);
+    if (multiplayer) {
+      multiplayer.updateHealth?.(playerHealth);
+    }
+
+    addChatMessage("SYSTEM", "Kamu dikalahkan! Kembali ke titik spawn.", true);
   }
 }
 
@@ -1892,10 +1873,9 @@ function createChat() {
     if (!message) return;
 
     if (multiplayer && multiplayer.connected) {
-      // MultiplayerClient mengirimkan callback pesan sendiri.
       multiplayer.sendChat(message);
     } else {
-      addChatMessage(username, message, true);
+      addChatMessage("SYSTEM", "Masuk server untuk menggunakan chat.", true);
     }
 
     input.value = "";
@@ -1914,8 +1894,10 @@ function createChat() {
 function findCharacterByName(name) {
   if (name === username) return player;
 
-  if (remoteCharacters.has(name)) {
-    return remoteCharacters.get(name);
+  for (const character of remoteCharacters.values()) {
+    if (character.userData.characterName === name) {
+      return character;
+    }
   }
 
   return null;
@@ -2000,7 +1982,6 @@ function updateChatBubbles(delta) {
     }
   }
 }
-
 // ========================================
 // CONTROLS
 // ========================================
@@ -2071,7 +2052,8 @@ function createControls() {
     joystickX = dx / max;
     joystickY = dy / max;
 
-    knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    knob.style.transform =
+      `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
 
     refreshMovementInput();
   }
@@ -2089,6 +2071,7 @@ function createControls() {
 
   joystick.addEventListener("pointermove", e => {
     if (e.pointerId !== joyPointer) return;
+
     e.preventDefault();
     updateJoystick(e);
   });
@@ -2134,7 +2117,9 @@ function createControls() {
   });
 
   const stopLook = e => {
-    if (e.pointerId === lookPointer) lookPointer = null;
+    if (e.pointerId === lookPointer) {
+      lookPointer = null;
+    }
   };
 
   renderer.domElement.addEventListener("pointerup", stopLook);
@@ -2155,7 +2140,9 @@ function createControls() {
       isJumping = true;
     }
 
-    if (key === "f") performAttack();
+    if (key === "f") {
+      performAttack();
+    }
 
     if (key === "g" && hasShield) {
       isDefending = true;
@@ -2223,13 +2210,22 @@ function createControls() {
   setupDefendButton();
 }
 
+// ========================================
+// PVP ATTACK
+// ========================================
+
 function performAttack() {
   if (attackCooldown > 0 || isDefending) return;
+
+  if (!multiplayer || !multiplayer.connected) {
+    addChatMessage("SYSTEM", "Masuk server terlebih dahulu untuk bertarung!", true);
+    return;
+  }
 
   attackTime = 0.35;
   attackCooldown = equippedWeapon === "bow" ? 0.8 : 0.55;
 
-  damageNearbyBot();
+  attackNearestPlayer();
 }
 
 // ========================================
@@ -2264,9 +2260,15 @@ function updateCamera() {
 function updateGame(delta) {
   if (!player) return;
 
-  const moving = Math.abs(moveX) > 0.05 || Math.abs(moveY) > 0.05;
+  const moving =
+    Math.abs(moveX) > 0.05 ||
+    Math.abs(moveY) > 0.05;
 
-  const direction = new THREE.Vector3(moveX, 0, moveY).normalize();
+  const direction = new THREE.Vector3(
+    moveX,
+    0,
+    moveY
+  ).normalize();
 
   const forward = new THREE.Vector3(
     -Math.sin(cameraYaw),
@@ -2287,8 +2289,16 @@ function updateGame(delta) {
 
   if (movement.length() > 0) {
     movement.normalize();
-    player.position.addScaledVector(movement, world.speed * delta);
-    player.rotation.y = Math.atan2(movement.x, movement.z);
+
+    player.position.addScaledVector(
+      movement,
+      world.speed * delta
+    );
+
+    player.rotation.y = Math.atan2(
+      movement.x,
+      movement.z
+    );
   }
 
   const t = clock.elapsedTime * 12;
@@ -2317,7 +2327,6 @@ function updateGame(delta) {
   }
 
   if (isDefending && hasShield) {
-    // Perisai berada di tangan kanan
     rightArm.rotation.x = -1.15;
     rightArm.rotation.z = -0.35;
   } else {
@@ -2327,11 +2336,14 @@ function updateGame(delta) {
   if (attackTime > 0) {
     attackTime -= delta;
 
-    // Senjata berada di tangan kiri
+    // Animasi ayunan senjata
     leftArm.rotation.x = -1.5;
   }
 
-  attackCooldown = Math.max(0, attackCooldown - delta);
+  attackCooldown = Math.max(
+    0,
+    attackCooldown - delta
+  );
 
   if (isJumping) {
     player.position.y += velocityY * delta;
@@ -2361,7 +2373,7 @@ function updateGame(delta) {
     }
   }
 
-  updateBots(delta);
+  // Tidak ada updateBots lagi.
   updateChatBubbles(delta);
 
   for (const cloud of clouds) {
@@ -2389,7 +2401,7 @@ function animate() {
   if (!isPaused) {
     updateGame(delta);
 
-    if (multiplayer) {
+    if (multiplayer && multiplayer.connected) {
       try {
         multiplayer.sendState();
         multiplayer.updateRemotePlayers(delta);
@@ -2414,6 +2426,7 @@ function resizeGame() {
 
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
+
   renderer.setSize(width, height);
 }
 
