@@ -1,67 +1,117 @@
+ 
 <!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#17152b">
   <title>CHIBI KINGDOM PVP</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
+  <!-- LOADING -->
   <div id="loadingScreen">
     <h1>CHIBI KINGDOM PVP</h1>
     <p>Memuat dunia...</p>
   </div>
 
-  <div id="usernameScreen">
+  <!-- USERNAME -->
+  <div id="usernameScreen" hidden>
     <h1>CHIBI KINGDOM PVP</h1>
-    <input id="usernameInput" placeholder="Masukkan username">
+    <p>Masukkan nama petualangmu</p>
+    <input
+      id="usernameInput"
+      type="text"
+      maxlength="16"
+      placeholder="Masukkan username"
+      autocomplete="off"
+    >
     <button id="startButton">MASUK GAME</button>
   </div>
 
+  <!-- MENU UTAMA -->
   <div id="menuScreen" hidden>
     <h1>CHIBI KINGDOM PVP</h1>
-    <button id="playButton">MAIN SEKARANG</button>
-    <button id="serverButton">DAFTAR SERVER</button>
-    <button id="friendsButton">PERTEMANAN</button>
-    <button id="shopButton">SHOP</button>
-    <button id="customButton">CUSTOM KARAKTER</button>
-    <button id="statsButton">STATISTIK</button>
+    <p>ADVENTURE • BATTLE • FRIENDS</p>
+
+    <button id="playButton">⚔ MAIN SEKARANG</button>
+    <button id="serverButton">🌐 DAFTAR SERVER</button>
+    <button id="friendsButton">👥 PERTEMANAN</button>
+    <button id="shopButton">🛒 SHOP</button>
+    <button id="customButton">🎨 CUSTOM KARAKTER</button>
+    <button id="statsButton">🏆 STATISTIK</button>
   </div>
-  
- <div id="featureScreen" hidden>
+
+  <!-- MENU FITUR -->
+  <div id="featureScreen" hidden>
     <h1 id="featureTitle">MENU</h1>
     <div id="featureContent"></div>
     <button id="featureBackButton">KEMBALI</button>
   </div>
+
+  <!-- GAME -->
   <div id="gameScreen" hidden>
+
+    <!-- AREA THREE.JS -->
     <div id="gameCanvas"></div>
 
+    <!-- INFORMASI PEMAIN -->
     <div id="playerInfo"></div>
-<div id="gameTopButtons">
-  <button id="pauseButton">Ⅱ PAUSE</button>
-</div>
 
-<div id="pauseMenu" hidden>
-  <h2>GAME DIJEDA</h2>
-  <button id="resumeButton">▶ PLAY</button>
-  <button id="homeButton">⌂ HOME</button>
-</div>
+    <!-- INFORMASI GAME -->
+    <div id="chibiGameInfo"></div>
+
+    <!-- TOMBOL ATAS -->
+    <div id="gameTopButtons">
+      <button id="pauseButton">Ⅱ PAUSE</button>
+    </div>
+
+    <!-- MENU PAUSE -->
+    <div id="pauseMenu" hidden>
+      <h2>GAME DIJEDA</h2>
+      <button id="resumeButton">▶ LANJUTKAN</button>
+      <button id="homeButton">⌂ KEMBALI KE MENU</button>
+    </div>
+
+    <!-- CHAT -->
     <div id="chatPanel">
       <div id="chatMessages"></div>
-      <input id="chatInput" placeholder="Ketik pesan...">
-      <button id="chatSend">KIRIM</button>
+
+      <div id="chatInputArea">
+        <input
+          id="chatInput"
+          type="text"
+          maxlength="120"
+          placeholder="Ketik pesan..."
+          autocomplete="off"
+        >
+        <button id="chatSend">KIRIM</button>
+      </div>
     </div>
 
+    <!-- KONTROL MOBILE -->
     <div id="mobileControls">
-      <div id="joystick"></div>
-      <button id="jumpButton">LOMPAT</button>
-      <button id="attackButton">SERANG</button>
-      <button id="cameraButton">KAMERA</button>
+
+      <div id="joystick">
+        <div id="joystickKnob"></div>
+      </div>
+
+      <div id="actionButtons">
+        <button id="jumpButton">LOMPAT</button>
+        <button id="attackButton">SERANG</button>
+        <button id="defendButton">BERTAHAN</button>
+        <button id="cameraButton">KAMERA</button>
+      </div>
+
     </div>
+
   </div>
 
+  <!-- SUPABASE -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <!-- GAME ENGINE -->
   <script type="module" src="game.js"></script>
 
 </body>
