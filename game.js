@@ -1,4 +1,4 @@
-  
+ 
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 import { sb } from "./config.js";
 import { MultiplayerClient } from "./multiplayer.js";
@@ -34,10 +34,6 @@ let isDefending = false;
 
 let playerHealth = 100;
 let playerMaxHealth = 100;
-let coins = 0;
-let kills = 0;
-let level = 1;
-let exp = 0;
 
 let equippedWeapon = "sword";
 let hasShield = false;
