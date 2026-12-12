@@ -4,7 +4,7 @@ import { sb } from "./config.js";
 import { MultiplayerClient } from "./multiplayer.js";
 
 // ========================================
-// CHIBI KINGDOM PVP - GAME ENGINE UPGRADE
+// CHIBI KINGDOM PVP - GAME ENGINE
 // ========================================
 
 console.log("CHIBI KINGDOM PVP STARTED");
@@ -25,6 +25,7 @@ let cameraPitch = 0.28;
 let velocityY = 0;
 let isJumping = false;
 let attackTime = 0;
+let attackCooldown = 0;
 let lastJumpPress = 0;
 let isSalto = false;
 let saltoProgress = 0;
@@ -40,8 +41,6 @@ let exp = 0;
 
 let equippedWeapon = "sword";
 let hasShield = false;
-let attackCooldown = 0;
-let defendButton = null;
 
 const jumpDoubleTapTime = 350;
 const saltoDuration = 0.55;
@@ -55,10 +54,9 @@ const world = {
 const clouds = [];
 const bots = [];
 const chatBubbles = [];
+const remoteCharacters = new Map();
 
 const BOT_LIMIT = 12;
-
-const ownedItems = loadOwnedItems();
 
 function storageGet(key, fallback = null) {
   try {
@@ -83,11 +81,22 @@ function cloneData(data) {
 
 function loadOwnedItems() {
   try {
-    return JSON.parse(storageGet("chibiOwnedItems", '["sword"]'));
+    const data = JSON.parse(storageGet("chibiOwnedItems", '["sword"]'));
+    return Array.isArray(data) ? data : ["sword"];
   } catch {
     return ["sword"];
   }
 }
+
+const ownedItems = loadOwnedItems();
+
+let coins = Number(storageGet("chibiCoins", 0)) || 0;
+let kills = Number(storageGet("chibiKills", 0)) || 0;
+let level = Number(storageGet("chibiLevel", 1)) || 1;
+let exp = Number(storageGet("chibiExp", 0)) || 0;
+
+let equippedWeapon = storageGet("chibiWeapon", "sword");
+let hasShield = storageGet("chibiShield", "false") === "true";
 
 function saveProgress() {
   storageSet("chibiCoins", String(coins));
@@ -98,13 +107,6 @@ function saveProgress() {
   storageSet("chibiWeapon", equippedWeapon);
   storageSet("chibiShield", String(hasShield));
 }
-
-coins = Number(storageGet("chibiCoins", 0)) || 0;
-kills = Number(storageGet("chibiKills", 0)) || 0;
-level = Number(storageGet("chibiLevel", 1)) || 1;
-exp = Number(storageGet("chibiExp", 0)) || 0;
-equippedWeapon = storageGet("chibiWeapon", "sword");
-hasShield = storageGet("chibiShield", "false") === "true";
 
 // ========================================
 // CUSTOM CHARACTER
@@ -162,7 +164,7 @@ let previewCharacter = null;
 let previewAnimationId = null;
 
 // ========================================
-// UI
+// ELEMENT UI
 // ========================================
 
 const loadingScreen = document.getElementById("loadingScreen");
@@ -176,30 +178,35 @@ const savedUsername = storageGet("chibiUsername");
 
 if (savedUsername) {
   username = savedUsername;
-  usernameScreen.hidden = true;
-  menuScreen.hidden = false;
+  if (usernameScreen) usernameScreen.hidden = true;
+  if (menuScreen) menuScreen.hidden = false;
 } else {
-  usernameScreen.hidden = false;
-  menuScreen.hidden = true;
+  if (usernameScreen) usernameScreen.hidden = false;
+  if (menuScreen) menuScreen.hidden = true;
 }
 
-document.getElementById("startButton").onclick = () => {
-  const input = document.getElementById("usernameInput");
-  const name = input.value.trim();
+const startButton = document.getElementById("startButton");
 
-  if (name.length < 3 || name.length > 16) {
-    alert("Username harus 3 sampai 16 karakter!");
-    return;
-  }
+if (startButton) {
+  startButton.onclick = () => {
+    const input = document.getElementById("usernameInput");
+    const name = input?.value.trim() || "";
 
-  username = name;
-  storageSet("chibiUsername", username);
-  usernameScreen.hidden = true;
-  menuScreen.hidden = false;
-};
+    if (name.length < 3 || name.length > 16) {
+      alert("Username harus 3 sampai 16 karakter!");
+      return;
+    }
+
+    username = name;
+    storageSet("chibiUsername", username);
+
+    if (usernameScreen) usernameScreen.hidden = true;
+    if (menuScreen) menuScreen.hidden = false;
+  };
+}
 
 // ========================================
-// PROGRESS DAN INFO HUD
+// HUD
 // ========================================
 
 function createHUD() {
@@ -218,10 +225,12 @@ function updateHUD() {
   const hud = document.getElementById("chibiGameInfo");
   if (!hud) return;
 
+  const percent = Math.max(0, playerHealth / playerMaxHealth * 100);
+
   hud.innerHTML = `
     <div><b>❤️ HP: ${Math.ceil(playerHealth)}/${playerMaxHealth}</b></div>
     <div style="height:7px;background:#333;border-radius:8px;overflow:hidden;margin:4px 0">
-      <div style="height:100%;width:${Math.max(0, playerHealth / playerMaxHealth * 100)}%;background:${playerHealth > 35 ? "#32d66b" : "#ef4545"}"></div>
+      <div style="height:100%;width:${percent}%;background:${percent > 35 ? "#32d66b" : "#ef4545"}"></div>
     </div>
     <div>🪙 Koin: ${coins}</div>
     <div>⭐ Level: ${level}</div>
@@ -237,24 +246,27 @@ function gainExperience(amount) {
     level++;
     playerMaxHealth += 10;
     playerHealth = playerMaxHealth;
-    alert("LEVEL NAIK! Sekarang level " + level);
+    addChatMessage("SYSTEM", "LEVEL NAIK! Level " + level, true);
   }
 
   saveProgress();
   updateHUD();
 
-  if (multiplayer) multiplayer.updateLevel(level);
+  if (multiplayer) {
+    multiplayer.updateLevel?.(level);
+  }
 }
 
 // ========================================
-// SENJATA DAN SHIELD
+// WEAPONS
 // ========================================
 
 function createWeapon(type) {
   const group = new THREE.Group();
 
   const metal = new THREE.MeshStandardMaterial({
-    color: type === "sword" ? 0xdce8f5 : type === "sickle" ? 0xb8c7d8 : 0x80512c,
+    color: type === "sword" ? 0xdce8f5 :
+      type === "sickle" ? 0xb8c7d8 : 0x80512c,
     metalness: 0.75,
     roughness: 0.3
   });
@@ -285,7 +297,9 @@ function createWeapon(type) {
     );
     grip.position.y = -0.2;
     group.add(grip);
-  } else if (type === "sickle") {
+  }
+
+  if (type === "sickle") {
     const shaft = new THREE.Mesh(
       new THREE.CylinderGeometry(0.055, 0.055, 0.9, 8),
       handle
@@ -299,7 +313,9 @@ function createWeapon(type) {
     blade.position.set(0, 0.48, 0);
     blade.rotation.z = Math.PI;
     group.add(blade);
-  } else if (type === "bow") {
+  }
+
+  if (type === "bow") {
     const bow = new THREE.Mesh(
       new THREE.TorusGeometry(0.42, 0.055, 8, 20, Math.PI),
       handle
@@ -348,67 +364,97 @@ function createShield() {
   return shield;
 }
 
+// KIRI = SENJATA, KANAN = PERISAI
 function attachEquipment(character) {
-  if (!character.userData.rightArm || !character.userData.leftArm) return;
+  if (!character?.userData?.rightArm || !character?.userData?.leftArm) return;
 
   const right = character.userData.rightArm;
   const left = character.userData.leftArm;
 
   if (character.userData.weaponObject) {
-    right.remove(character.userData.weaponObject);
+    left.remove(character.userData.weaponObject);
   }
 
   if (character.userData.shieldObject) {
-    left.remove(character.userData.shieldObject);
+    right.remove(character.userData.shieldObject);
   }
 
   const weapon = createWeapon(equippedWeapon);
   weapon.position.set(0, -0.65, 0.15);
   weapon.rotation.x = -0.15;
-  right.add(weapon);
+  left.add(weapon);
+
   character.userData.weaponObject = weapon;
 
   if (hasShield) {
     const shield = createShield();
     shield.position.set(0, -0.58, 0.22);
-    left.add(shield);
+    right.add(shield);
+
     character.userData.shieldObject = shield;
-  }
-}
-
-function updateDefendButton() {
-  if (!hasShield) {
-    if (defendButton) defendButton.remove();
-    defendButton = null;
-    return;
-  }
-
-  if (!defendButton) {
-    defendButton = document.createElement("button");
-    defendButton.id = "defendButton";
-    defendButton.textContent = "TANGKIS";
-    document.getElementById("mobileControls").appendChild(defendButton);
-
-    defendButton.onpointerdown = e => {
-      e.preventDefault();
-      e.stopPropagation();
-      isDefending = true;
-      defendButton.style.filter = "brightness(1.4)";
-    };
-
-    const stopDefend = () => {
-      isDefending = false;
-      if (defendButton) defendButton.style.filter = "";
-    };
-
-    defendButton.onpointerup = stopDefend;
-    defendButton.onpointercancel = stopDefend;
-    defendButton.onpointerleave = stopDefend;
+  } else {
+    character.userData.shieldObject = null;
   }
 }
 
 // ========================================
-// AKSESORI KARAKTER
+// DEFEND BUTTON
+// ========================================
+
+function updateDefendButton() {
+  const button = document.getElementById("defendButton");
+  if (!button) return;
+
+  button.hidden = !hasShield;
+
+  if (!hasShield) {
+    isDefending = false;
+    return;
+  }
+
+  button.textContent = isDefending ? "BERTAHAN!" : "BERTAHAN";
+}
+
+function setupDefendButton() {
+  const button = document.getElementById("defendButton");
+  if (!button) return;
+
+  button.style.touchAction = "none";
+
+  const start = e => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (!hasShield) {
+      addChatMessage("SYSTEM", "Kamu belum memiliki shield!", true);
+      return;
+    }
+
+    isDefending = true;
+    updateDefendButton();
+  };
+
+  const stop = e => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+
+    isDefending = false;
+    updateDefendButton();
+  };
+
+  button.onpointerdown = start;
+  button.onpointerup = stop;
+  button.onpointercancel = stop;
+  button.onpointerleave = stop;
+  button.oncontextmenu = e => e.preventDefault();
+
+  updateDefendButton();
+}
+
+// ========================================
+// ACCESSORIES
 // ========================================
 
 function addAccessory(character, type, model, color) {
@@ -434,28 +480,21 @@ function addAccessory(character, type, model, color) {
   };
 
   if (type === "armor") {
-    // Pelindung dada depan
     add(new THREE.BoxGeometry(0.98, 0.9, 0.22), 0, -0.12, 0.37);
-
-    // Pelindung punggung
     add(new THREE.BoxGeometry(0.98, 0.9, 0.18), 0, -0.12, -0.36);
 
-    // Pelindung samping
     for (const side of [-1, 1]) {
       add(new THREE.BoxGeometry(0.18, 0.8, 0.65), side * 0.47, -0.12, 0);
       add(new THREE.SphereGeometry(0.29, 12, 12), side * 0.55, 0.25, 0, 1, 0.85, 1);
     }
 
     if (model === "gold") {
-      add(new THREE.BoxGeometry(0.18, 0.65, 0.06), 0, -0.1, 0.5, 1, 1, 1);
+      add(new THREE.BoxGeometry(0.18, 0.65, 0.06), 0, -0.1, 0.5);
       add(new THREE.SphereGeometry(0.15, 12, 12), 0, 0.2, 0.51);
     }
 
     if (model === "knight") {
       add(new THREE.ConeGeometry(0.18, 0.45, 4), 0, 0.4, 0.48);
-      for (const side of [-1, 1]) {
-        add(new THREE.BoxGeometry(0.22, 0.5, 0.35), side * 0.52, -0.4, 0);
-      }
     }
 
     if (model === "iron") {
@@ -466,12 +505,12 @@ function addAccessory(character, type, model, color) {
   if (type === "backpack") {
     if (model === "small") {
       add(new THREE.BoxGeometry(0.55, 0.6, 0.35), 0, 0.05, -0.57);
-      add(new THREE.BoxGeometry(0.4, 0.16, 0.12), 0, -0.15, -0.78);
     }
 
     if (model === "adventure") {
       add(new THREE.BoxGeometry(0.72, 0.9, 0.43), 0, 0.05, -0.6);
       add(new THREE.SphereGeometry(0.16, 10, 10), 0, 0.55, -0.6);
+
       for (const side of [-1, 1]) {
         add(new THREE.BoxGeometry(0.2, 0.55, 0.25), side * 0.4, 0, -0.6);
       }
@@ -485,10 +524,7 @@ function addAccessory(character, type, model, color) {
   }
 
   if (type === "mask") {
-    const faceMaterial = material;
-
-    // Penutup wajah penuh
-    add(new THREE.SphereGeometry(0.52, 20, 16), 0, 1.05, 0.55, 1, 0.55, 0.35, faceMaterial);
+    add(new THREE.SphereGeometry(0.52, 20, 16), 0, 1.05, 0.55, 1, 0.55, 0.35);
 
     const dark = new THREE.MeshStandardMaterial({ color: 0x111111 });
 
@@ -505,12 +541,11 @@ function addAccessory(character, type, model, color) {
 
     if (model === "royal") {
       add(new THREE.ConeGeometry(0.12, 0.25, 4), 0, 1.48, 0.55);
-      add(new THREE.SphereGeometry(0.08, 10, 10), 0, 1.25, 0.84);
     }
 
     if (model === "demon") {
       for (const side of [-1, 1]) {
-        add(new THREE.ConeGeometry(0.13, 0.45, 8), side * 0.4, 1.55, 0.5, 1, 1, 1);
+        add(new THREE.ConeGeometry(0.13, 0.45, 8), side * 0.4, 1.55, 0.5);
       }
     }
   }
@@ -568,30 +603,43 @@ function addAccessory(character, type, model, color) {
   root.add(group);
 }
 
-function applyCustomization(character) {
-  if (!character || !character.userData) return;
+// ========================================
+// CUSTOMIZATION APPLY
+// ========================================
+
+function applySkinData(character, skinData) {
+  if (!character || !skinData) return;
 
   const data = character.userData;
 
-  if (data.bodyMaterial) data.bodyMaterial.color.set(customization.body);
-  if (data.armMaterial) data.armMaterial.color.set(customization.body);
-  if (data.handMaterial) data.handMaterial.color.set(customization.hands);
-  if (data.legMaterial) data.legMaterial.color.set(customization.feet);
+  if (data.bodyMaterial) data.bodyMaterial.color.set(skinData.body || defaultCustomization.body);
+  if (data.armMaterial) data.armMaterial.color.set(skinData.body || defaultCustomization.body);
+  if (data.handMaterial) data.handMaterial.color.set(skinData.hands || defaultCustomization.hands);
+  if (data.legMaterial) data.legMaterial.color.set(skinData.feet || defaultCustomization.feet);
 
   if (data.accessoryRoot) {
     data.accessoryRoot.clear();
 
+    const accessories = {
+      ...defaultCustomization.accessories,
+      ...(skinData.accessories || {})
+    };
+
+    const colors = {
+      ...defaultCustomization.accessoryColors,
+      ...(skinData.accessoryColors || {})
+    };
+
     for (const type of ["armor", "backpack", "mask", "hat", "hairstyle"]) {
-      addAccessory(
-        character,
-        type,
-        customization.accessories[type],
-        customization.accessoryColors[type]
-      );
+      addAccessory(character, type, accessories[type], colors[type]);
     }
   }
 
   attachEquipment(character);
+}
+
+function applyCustomization(character) {
+  applySkinData(character, customization);
 }
 
 function saveCustomization() {
@@ -599,8 +647,93 @@ function saveCustomization() {
 }
 
 // ========================================
-// CUSTOM SCREEN
+// CUSTOM PREVIEW
 // ========================================
+
+function stopCustomPreview() {
+  if (previewAnimationId) {
+    cancelAnimationFrame(previewAnimationId);
+    previewAnimationId = null;
+  }
+
+  if (previewRenderer) {
+    previewRenderer.dispose();
+    previewRenderer = null;
+  }
+
+  previewScene = null;
+  previewCamera = null;
+  previewCharacter = null;
+}
+
+function startCustomPreview() {
+  stopCustomPreview();
+
+  const canvas = document.getElementById("customPreviewCanvas");
+  if (!canvas) return;
+
+  previewScene = new THREE.Scene();
+  previewScene.background = new THREE.Color(0x263e59);
+
+  const width = Math.max(canvas.clientWidth, 1);
+  const height = Math.max(canvas.clientHeight, 1);
+
+  previewCamera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
+  previewCamera.position.set(0, 2.4, 7.5);
+  previewCamera.lookAt(0, 1.5, 0);
+
+  previewRenderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    alpha: false
+  });
+
+  previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  previewRenderer.setSize(width, height);
+  previewRenderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  previewScene.add(new THREE.HemisphereLight(0xffffff, 0x40516a, 2));
+
+  const sun = new THREE.DirectionalLight(0xffffff, 2);
+  sun.position.set(4, 8, 5);
+  previewScene.add(sun);
+
+  previewCharacter = createChibi(username);
+  previewScene.add(previewCharacter);
+
+  let dragging = false;
+  let lastX = 0;
+
+  canvas.style.touchAction = "none";
+
+  canvas.onpointerdown = e => {
+    dragging = true;
+    lastX = e.clientX;
+    canvas.setPointerCapture(e.pointerId);
+  };
+
+  canvas.onpointermove = e => {
+    if (!dragging || !previewCharacter) return;
+    previewCharacter.rotation.y += (e.clientX - lastX) * 0.01;
+    lastX = e.clientX;
+  };
+
+  canvas.onpointerup = () => dragging = false;
+  canvas.onpointercancel = () => dragging = false;
+
+  function renderPreview() {
+    if (!previewRenderer || !previewScene) return;
+
+    if (!dragging && previewCharacter) {
+      previewCharacter.rotation.y += 0.003;
+    }
+
+    previewRenderer.render(previewScene, previewCamera);
+    previewAnimationId = requestAnimationFrame(renderPreview);
+  }
+
+  renderPreview();
+}
 
 function openCustomization(content) {
   stopCustomPreview();
@@ -608,7 +741,7 @@ function openCustomization(content) {
   content.innerHTML = `
     <div class="custom-layout">
       <div class="custom-preview">
-        <canvas id="customPreviewCanvas"></canvas>
+        <canvas id="customPreviewCanvas" style="width:100%;height:280px"></canvas>
         <div class="custom-preview-label">PREVIEW KARAKTER</div>
       </div>
 
@@ -707,7 +840,6 @@ function openCustomization(content) {
   for (const [type, category] of Object.entries(categories)) {
     const heading = document.createElement("h3");
     heading.textContent = category.title;
-    heading.style.marginTop = "15px";
     optionBox.appendChild(heading);
 
     const grid = document.createElement("div");
@@ -742,9 +874,11 @@ function openCustomization(content) {
 
     input.oninput = () => {
       customization[key] = input.value;
+
       if (key === "hairColor") {
         customization.accessoryColors.hairstyle = input.value;
       }
+
       refreshPreview();
     };
   }
@@ -771,8 +905,10 @@ function openCustomization(content) {
 
   document.getElementById("saveCustomButton").onclick = () => {
     saveCustomization();
+
     if (player) applyCustomization(player);
-    if (multiplayer) multiplayer.updateSkin(customization);
+    if (multiplayer) multiplayer.updateSkin?.(customization);
+
     alert("Custom karakter berhasil disimpan!");
   };
 
@@ -783,95 +919,6 @@ function openCustomization(content) {
   };
 
   refreshPreview();
-}
-
-// ========================================
-// PREVIEW 3D
-// ========================================
-
-function stopCustomPreview() {
-  if (previewAnimationId) {
-    cancelAnimationFrame(previewAnimationId);
-    previewAnimationId = null;
-  }
-
-  if (previewRenderer) {
-    previewRenderer.dispose();
-    previewRenderer = null;
-  }
-
-  previewScene = null;
-  previewCamera = null;
-  previewCharacter = null;
-}
-
-function startCustomPreview() {
-  stopCustomPreview();
-
-  const canvas = document.getElementById("customPreviewCanvas");
-  if (!canvas) return;
-
-  previewScene = new THREE.Scene();
-  previewScene.background = new THREE.Color(0x263e59);
-
-  const width = Math.max(canvas.clientWidth, 1);
-  const height = Math.max(canvas.clientHeight, 1);
-
-  previewCamera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
-  previewCamera.position.set(0, 2.4, 7.5);
-  previewCamera.lookAt(0, 1.5, 0);
-
-  previewRenderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: true,
-    alpha: false
-  });
-
-  previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-  previewRenderer.setSize(width, height);
-  previewRenderer.outputColorSpace = THREE.SRGBColorSpace;
-
-  previewScene.add(new THREE.HemisphereLight(0xffffff, 0x40516a, 2));
-
-  const sun = new THREE.DirectionalLight(0xffffff, 2);
-  sun.position.set(4, 8, 5);
-  previewScene.add(sun);
-
-  previewCharacter = createChibi(username);
-  previewScene.add(previewCharacter);
-
-  let dragging = false;
-  let lastX = 0;
-
-  canvas.style.touchAction = "none";
-
-  canvas.onpointerdown = e => {
-    dragging = true;
-    lastX = e.clientX;
-    canvas.setPointerCapture(e.pointerId);
-  };
-
-  canvas.onpointermove = e => {
-    if (!dragging || !previewCharacter) return;
-    previewCharacter.rotation.y += (e.clientX - lastX) * 0.01;
-    lastX = e.clientX;
-  };
-
-  canvas.onpointerup = () => dragging = false;
-  canvas.onpointercancel = () => dragging = false;
-
-  function renderPreview() {
-    if (!previewRenderer || !previewScene) return;
-
-    if (!dragging && previewCharacter) {
-      previewCharacter.rotation.y += 0.003;
-    }
-
-    previewRenderer.render(previewScene, previewCamera);
-    previewAnimationId = requestAnimationFrame(renderPreview);
-  }
-
-  renderPreview();
 }
 
 // ========================================
@@ -899,70 +946,11 @@ function openFeature(name) {
   }
 
   if (name === "PERTEMANAN") {
-    content.innerHTML = `
-      <h3>CARI TEMAN</h3>
-      <input id="friendSearch" placeholder="Masukkan username">
-      <button id="searchFriendButton">CARI PEMAIN</button>
-      <h3>DAFTAR TEMAN</h3>
-      <p>Fitur permintaan teman akan diaktifkan melalui multiplayer.js.</p>
-    `;
+    openFriendsMenu(content);
   }
 
   if (name === "SHOP") {
-    const items = [
-      { id: "sword", name: "Pedang", price: 0 },
-      { id: "sickle", name: "Sabit", price: 200 },
-      { id: "bow", name: "Busur", price: 150 },
-      { id: "shield", name: "Shield", price: 250 }
-    ];
-
-    content.innerHTML = `<h3>🪙 KOIN: ${coins}</h3><div id="shopItems"></div>`;
-
-    const box = document.getElementById("shopItems");
-
-    for (const item of items) {
-      const owned = ownedItems.includes(item.id);
-      const equipped = item.id === "shield" ? hasShield : equippedWeapon === item.id;
-
-      const section = document.createElement("div");
-      section.style.cssText = "padding:12px;margin:10px 0;background:#263e59;border-radius:10px";
-
-      const title = document.createElement("h3");
-      title.textContent = item.name + " - " + item.price + " koin";
-
-      const button = document.createElement("button");
-      button.textContent = equipped ? "DIPAKAI" : owned ? "PAKAI" : "BELI";
-
-      button.onclick = () => {
-        if (!ownedItems.includes(item.id)) {
-          if (coins < item.price) {
-            alert("Koin kamu belum cukup!");
-            return;
-          }
-
-          coins -= item.price;
-          ownedItems.push(item.id);
-        }
-
-        if (item.id === "shield") {
-          hasShield = true;
-        } else {
-          equippedWeapon = item.id;
-        }
-
-        saveProgress();
-
-        if (player) {
-          attachEquipment(player);
-          updateDefendButton();
-        }
-
-        openFeature("SHOP");
-      };
-
-      section.append(title, button);
-      box.appendChild(section);
-    }
+    openShop(content);
   }
 
   if (name === "CUSTOM KARAKTER") {
@@ -977,7 +965,7 @@ function openFeature(name) {
       <h3>LEVEL ${level}</h3>
       <p>EXP: ${exp}/${level * 100}</p>
       <p>KOIN: ${coins}</p>
-      <p>KEMENANGAN: ${kills}</p>
+      <p>KALAHKAN BOT: ${kills}</p>
       <p>HP MAKSIMAL: ${playerMaxHealth}</p>
     `;
   }
@@ -985,6 +973,277 @@ function openFeature(name) {
   feature.hidden = false;
   menuScreen.hidden = true;
 }
+
+// ========================================
+// SHOP
+// ========================================
+
+function openShop(content) {
+  const items = [
+    { id: "sword", name: "Pedang", price: 0 },
+    { id: "sickle", name: "Sabit", price: 200 },
+    { id: "bow", name: "Busur", price: 150 },
+    { id: "shield", name: "Shield", price: 250 }
+  ];
+
+  content.innerHTML = `<h3>🪙 KOIN: ${coins}</h3><div id="shopItems"></div>`;
+
+  const box = document.getElementById("shopItems");
+
+  for (const item of items) {
+    const owned = ownedItems.includes(item.id);
+    const equipped = item.id === "shield"
+      ? hasShield
+      : equippedWeapon === item.id;
+
+    const section = document.createElement("div");
+    section.style.cssText = "padding:12px;margin:10px 0;background:#263e59;border-radius:10px";
+
+    const title = document.createElement("h3");
+    title.textContent = item.name + " - " + item.price + " koin";
+
+    const button = document.createElement("button");
+    button.textContent = equipped ? "DIPAKAI" : owned ? "PAKAI" : "BELI";
+
+    button.onclick = () => {
+      if (!ownedItems.includes(item.id)) {
+        if (coins < item.price) {
+          alert("Koin kamu belum cukup!");
+          return;
+        }
+
+        coins -= item.price;
+        ownedItems.push(item.id);
+      }
+
+      if (item.id === "shield") {
+        hasShield = true;
+      } else {
+        equippedWeapon = item.id;
+      }
+
+      saveProgress();
+
+      if (player) {
+        attachEquipment(player);
+        updateDefendButton();
+      }
+
+      openShop(content);
+    };
+
+    section.append(title, button);
+    box.appendChild(section);
+  }
+}
+
+// ========================================
+// FRIENDS MENU
+// ========================================
+
+async function openFriendsMenu(content) {
+  content.innerHTML = `
+    <h3>👥 PERTEMANAN</h3>
+    <p>Cari pemain untuk menambahkan teman.</p>
+
+    <input id="friendSearch" placeholder="Masukkan username">
+    <button id="searchFriendButton">CARI PEMAIN</button>
+
+    <div id="friendSearchResults"></div>
+
+    <hr style="margin:15px 0;border-color:#7160a9">
+
+    <h3>📩 PERMINTAAN TEMAN</h3>
+    <div id="friendRequestsList">Memuat permintaan...</div>
+
+    <hr style="margin:15px 0;border-color:#7160a9">
+
+    <h3>💚 DAFTAR TEMAN</h3>
+    <div id="friendsList">Memuat teman...</div>
+  `;
+
+  const searchInput = document.getElementById("friendSearch");
+  const searchButton = document.getElementById("searchFriendButton");
+  const results = document.getElementById("friendSearchResults");
+
+  searchButton.onclick = async () => {
+    const query = searchInput.value.trim();
+
+    if (query.length < 2) {
+      alert("Masukkan minimal 2 karakter.");
+      return;
+    }
+
+    if (!multiplayer) {
+      results.textContent = "Hubungkan ke server terlebih dahulu.";
+      return;
+    }
+
+    results.textContent = "Mencari pemain...";
+
+    try {
+      let players = [];
+
+      if (typeof multiplayer.searchPlayers === "function") {
+        players = await multiplayer.searchPlayers(query);
+      } else if (typeof multiplayer.searchOnlinePlayers === "function") {
+        players = await multiplayer.searchOnlinePlayers(query);
+      } else {
+        results.textContent = "Fungsi pencarian belum tersedia di multiplayer.js.";
+        return;
+      }
+
+      results.innerHTML = "";
+
+      if (!Array.isArray(players) || players.length === 0) {
+        results.textContent = "Pemain tidak ditemukan atau sedang offline.";
+        return;
+      }
+
+      players.forEach(data => {
+        const playerName = data.username || data.name || "Player";
+        const playerId = data.id || data.user_id || data.clientId;
+
+        if (playerName === username) return;
+
+        const row = document.createElement("div");
+        row.style.cssText = "padding:10px;margin:8px 0;background:#263e59;border-radius:10px";
+
+        const label = document.createElement("span");
+        label.textContent = playerName + " ";
+
+        const button = document.createElement("button");
+        button.textContent = "TAMBAH TEMAN";
+
+        button.onclick = async () => {
+          if (!playerId) {
+            alert("ID pemain tidak ditemukan.");
+            return;
+          }
+
+          button.disabled = true;
+
+          try {
+            const result = await multiplayer.sendFriendRequest(playerId, playerName);
+
+            if (result === false) {
+              alert("Permintaan teman gagal dikirim.");
+              button.disabled = false;
+            } else {
+              button.textContent = "TERKIRIM";
+            }
+          } catch (error) {
+            console.error(error);
+            alert("Gagal mengirim permintaan teman.");
+            button.disabled = false;
+          }
+        };
+
+        row.append(label, button);
+        results.appendChild(row);
+      });
+    } catch (error) {
+      console.error("Friend search:", error);
+      results.textContent = "Gagal mencari pemain.";
+    }
+  };
+
+  await refreshFriendLists();
+}
+
+async function refreshFriendLists() {
+  const requestBox = document.getElementById("friendRequestsList");
+  const friendsBox = document.getElementById("friendsList");
+
+  if (!requestBox || !friendsBox) return;
+
+  if (!multiplayer) {
+    requestBox.textContent = "Masuk server untuk melihat permintaan teman.";
+    friendsBox.textContent = "Masuk server untuk melihat daftar teman.";
+    return;
+  }
+
+  requestBox.textContent = "Memuat...";
+  friendsBox.textContent = "Memuat...";
+
+  try {
+    const requests = await multiplayer.getFriendRequests();
+
+    requestBox.innerHTML = "";
+
+    if (!Array.isArray(requests) || requests.length === 0) {
+      requestBox.textContent = "Tidak ada permintaan teman.";
+    } else {
+      requests.forEach(request => {
+        const row = document.createElement("div");
+        row.style.cssText = "padding:10px;margin:8px 0;background:#263e59;border-radius:10px";
+
+        const name = document.createElement("span");
+        name.textContent = request.sender_username || "Pemain";
+
+        const accept = document.createElement("button");
+        accept.textContent = "TERIMA";
+
+        accept.onclick = async () => {
+          try {
+            await multiplayer.acceptFriendRequest(request.id);
+            await refreshFriendLists();
+          } catch (error) {
+            console.error(error);
+            alert("Gagal menerima permintaan.");
+          }
+        };
+
+        const reject = document.createElement("button");
+        reject.textContent = "TOLAK";
+
+        reject.onclick = async () => {
+          try {
+            await multiplayer.rejectFriendRequest(request.id);
+            await refreshFriendLists();
+          } catch (error) {
+            console.error(error);
+            alert("Gagal menolak permintaan.");
+          }
+        };
+
+        row.append(name, accept, reject);
+        requestBox.appendChild(row);
+      });
+    }
+  } catch (error) {
+    console.error("Friend requests:", error);
+    requestBox.textContent = "Gagal memuat permintaan teman.";
+  }
+
+  try {
+    const friends = await multiplayer.getFriends();
+
+    friendsBox.innerHTML = "";
+
+    if (!Array.isArray(friends) || friends.length === 0) {
+      friendsBox.textContent = "Belum ada teman.";
+    } else {
+      friends.forEach(friend => {
+        const row = document.createElement("div");
+        row.style.cssText = "padding:9px;margin:7px 0;background:#263e59;border-radius:10px";
+
+        const name = document.createElement("span");
+        name.textContent = friend.friend_username || friend.username || "Teman";
+
+        row.appendChild(name);
+        friendsBox.appendChild(row);
+      });
+    }
+  } catch (error) {
+    console.error("Friends:", error);
+    friendsBox.textContent = "Gagal memuat daftar teman.";
+  }
+}
+
+// ========================================
+// MENU BUTTONS
+// ========================================
 
 document.getElementById("serverButton").onclick = () => openFeature("MULTIPLAYER");
 document.getElementById("friendsButton").onclick = () => openFeature("PERTEMANAN");
@@ -999,7 +1258,7 @@ document.getElementById("featureBackButton").onclick = () => {
 };
 
 // ========================================
-// MULAI GAME
+// START GAME
 // ========================================
 
 async function startGame(connectMultiplayer = false) {
@@ -1022,6 +1281,7 @@ async function startGame(connectMultiplayer = false) {
     document.getElementById("pauseMenu").hidden = true;
     document.getElementById("pauseButton").textContent = "Ⅱ PAUSE";
     clock.start();
+
     if (!animationId) animate();
   }
 
@@ -1031,8 +1291,12 @@ async function startGame(connectMultiplayer = false) {
     try {
       const joined = await multiplayer.connect();
 
-      if (!joined) alert("Server penuh atau gagal masuk.");
-      else multiplayer.updateSkin(customization);
+      if (!joined) {
+        alert("Server penuh atau gagal masuk.");
+      } else {
+        multiplayer.updateSkin?.(customization);
+        addChatMessage("SYSTEM", "Berhasil masuk server!", true);
+      }
     } catch (error) {
       console.error("Multiplayer error:", error);
       alert("Gagal terhubung ke server.");
@@ -1043,7 +1307,7 @@ async function startGame(connectMultiplayer = false) {
 document.getElementById("playButton").onclick = () => startGame(false);
 
 // ========================================
-// PAUSE DAN HOME
+// PAUSE / HOME
 // ========================================
 
 document.getElementById("pauseButton").onclick = () => {
@@ -1079,7 +1343,7 @@ document.getElementById("homeButton").onclick = async () => {
 };
 
 // ========================================
-// INISIALISASI GAME
+// INIT GAME
 // ========================================
 
 function initGame() {
@@ -1126,53 +1390,55 @@ function initGame() {
   createBots();
   createHUD();
 
-  try {
-    multiplayer = new MultiplayerClient({
-      sb,
-      username,
-      roomId: "world-1",
+  multiplayer = new MultiplayerClient({
+    sb,
+    username,
+    roomId: "world-1",
 
-      createRemotePlayer: data => {
-        const remote = createChibi(data.username || "Player");
-        scene.add(remote);
-        return remote;
+    createRemotePlayer: data => {
+      const remote = createChibi(data.username || "Player");
+
+      if (data.skin) {
+        applySkinData(remote, data.skin);
+      }
+
+      remoteCharacters.set(data.username, remote);
+      scene.add(remote);
+      return remote;
+    },
+
+    getState: () => ({
+      position: {
+        x: player.position.x,
+        y: player.position.y,
+        z: player.position.z
       },
+      rotation: player.rotation.y,
+      moving: Math.abs(moveX) > 0.05 || Math.abs(moveY) > 0.05,
+      attacking: attackTime > 0,
+      health: playerHealth,
+      skin: customization
+    }),
 
-      getState: () => ({
-        position: {
-          x: player.position.x,
-          y: player.position.y,
-          z: player.position.z
-        },
-        rotation: player.rotation.y,
-        moving: Math.abs(moveX) > 0.05 || Math.abs(moveY) > 0.05,
-        attacking: attackTime > 0,
-        health: playerHealth,
-        skin: customization
-      }),
+    onPlayersChange: players => {
+      console.log("Pemain online:", players.length + 1);
+    },
 
-      onPlayersChange: players => {
-        console.log("Pemain online:", players.length + 1);
-      },
+    onChatMessage: data => {
+      const name = data.username || "Player";
+      addChatMessage(name, data.message, name === username);
+    },
 
-      onChatMessage: data => {
-        addChatMessage(data.username || "Player", data.message, false);
-      },
-
-      onConnectionChange: status => console.log("Server:", status),
-      onError: error => console.error("Multiplayer:", error)
-    });
-  } catch (error) {
-    multiplayer = null;
-    console.error("Gagal membuat multiplayer:", error);
-  }
+    onConnectionChange: status => console.log("Server:", status),
+    onError: error => console.error("Multiplayer:", error)
+  });
 
   camera.position.set(0, 5, 9);
   updateCamera();
 
   createControls();
   createChat();
-  updateDefendButton();
+  setupDefendButton();
 
   window.addEventListener("resize", resizeGame);
 
@@ -1183,13 +1449,16 @@ function initGame() {
 }
 
 // ========================================
-// DUNIA
+// WORLD
 // ========================================
 
 function createGround() {
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(world.size, world.size, 100, 100),
-    new THREE.MeshStandardMaterial({ color: 0x4f9b45, roughness: 1 })
+    new THREE.MeshStandardMaterial({
+      color: 0x4f9b45,
+      roughness: 1
+    })
   );
 
   ground.rotation.x = -Math.PI / 2;
@@ -1270,7 +1539,7 @@ function createTrees() {
 }
 
 // ========================================
-// KARAKTER CHIBI
+// CHIBI CHARACTER
 // ========================================
 
 function createChibi(name) {
@@ -1280,13 +1549,37 @@ function createChibi(name) {
   bodyPivot.position.y = 1.5;
   character.add(bodyPivot);
 
-  const skin = new THREE.MeshStandardMaterial({ color: 0xffd0a4, roughness: 0.8 });
-  const clothes = new THREE.MeshStandardMaterial({ color: 0x2879d8, roughness: 0.8 });
-  const armMaterial = new THREE.MeshStandardMaterial({ color: 0x2879d8, roughness: 0.8 });
-  const handMaterial = new THREE.MeshStandardMaterial({ color: 0xffd0a4, roughness: 0.8 });
-  const legMaterial = new THREE.MeshStandardMaterial({ color: 0x252b39 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x252b39 });
-  const white = new THREE.MeshStandardMaterial({ color: 0xffffff });
+  const skin = new THREE.MeshStandardMaterial({
+    color: 0xffd0a4,
+    roughness: 0.8
+  });
+
+  const clothes = new THREE.MeshStandardMaterial({
+    color: 0x2879d8,
+    roughness: 0.8
+  });
+
+  const armMaterial = new THREE.MeshStandardMaterial({
+    color: 0x2879d8,
+    roughness: 0.8
+  });
+
+  const handMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffd0a4,
+    roughness: 0.8
+  });
+
+  const legMaterial = new THREE.MeshStandardMaterial({
+    color: 0x252b39
+  });
+
+  const dark = new THREE.MeshStandardMaterial({
+    color: 0x252b39
+  });
+
+  const white = new THREE.MeshStandardMaterial({
+    color: 0xffffff
+  });
 
   const body = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.48, 0.65, 5, 12),
@@ -1316,11 +1609,19 @@ function createChibi(name) {
   bodyPivot.add(hair);
 
   for (const x of [-0.24, 0.24]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 12), dark);
+    const eye = new THREE.Mesh(
+      new THREE.SphereGeometry(0.075, 12, 12),
+      dark
+    );
+
     eye.position.set(x, 1.2, 0.63);
     bodyPivot.add(eye);
 
-    const shine = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), white);
+    const shine = new THREE.Mesh(
+      new THREE.SphereGeometry(0.025, 8, 8),
+      white
+    );
+
     shine.position.set(x - 0.02, 1.23, 0.69);
     bodyPivot.add(shine);
   }
@@ -1396,7 +1697,6 @@ function createChibi(name) {
     attachEquipment(character);
   }
 
-  // Label nama tanpa kotak hitam
   const labelCanvas = document.createElement("canvas");
   labelCanvas.width = 512;
   labelCanvas.height = 128;
@@ -1411,8 +1711,12 @@ function createChibi(name) {
   ctx.fillText(name, 256, 78);
 
   const labelTexture = new THREE.CanvasTexture(labelCanvas);
+
   const label = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: labelTexture, transparent: true })
+    new THREE.SpriteMaterial({
+      map: labelTexture,
+      transparent: true
+    })
   );
 
   label.position.y = 4;
@@ -1420,12 +1724,13 @@ function createChibi(name) {
   character.add(label);
 
   character.userData.nameLabel = label;
+  character.userData.characterName = name;
 
   return character;
 }
 
 // ========================================
-// BOT AI
+// BOTS
 // ========================================
 
 function createBot(index) {
@@ -1455,7 +1760,11 @@ function createBot(index) {
 }
 
 function createBots() {
-  for (let i = 0; i < BOT_LIMIT; i++) createBot(i);
+  bots.length = 0;
+
+  for (let i = 0; i < BOT_LIMIT; i++) {
+    createBot(i);
+  }
 }
 
 function botAttack(bot) {
@@ -1473,12 +1782,15 @@ function botAttack(bot) {
     updateHUD();
 
     if (playerHealth <= 0) {
-      playerHealth = 0;
       isPaused = true;
-      alert("Kamu kalah! Coba lagi.");
+
+      addChatMessage("SYSTEM", "Kamu kalah! Kembali ke titik spawn.", true);
+
       playerHealth = playerMaxHealth;
       player.position.set(0, 0, 0);
+
       updateHUD();
+
       isPaused = false;
       clock.start();
     }
@@ -1514,7 +1826,6 @@ function updateBots(delta) {
       direction.normalize();
 
       bot.position.addScaledVector(direction, bot.userData.botSpeed * delta);
-
       bot.rotation.y = Math.atan2(direction.x, direction.z);
 
       const t = clock.elapsedTime * 10;
@@ -1528,7 +1839,7 @@ function updateBots(delta) {
 
 function damageNearbyBot() {
   let target = null;
-  let closest = 3.5;
+  let closest = equippedWeapon === "bow" ? 12 : 3.5;
 
   for (const bot of bots) {
     if (bot.userData.isDead) continue;
@@ -1543,7 +1854,9 @@ function damageNearbyBot() {
 
   if (!target) return;
 
-  const damage = equippedWeapon === "sickle" ? 45 : equippedWeapon === "bow" ? 30 : 35;
+  const damage = equippedWeapon === "sickle"
+    ? 45
+    : equippedWeapon === "bow" ? 30 : 35;
 
   target.userData.botHealth -= damage;
 
@@ -1556,7 +1869,6 @@ function damageNearbyBot() {
     coins += 25;
     gainExperience(30);
 
-    // BOT berikutnya menjadi semakin kuat
     for (const bot of bots) {
       if (!bot.userData.isDead) {
         bot.userData.botMaxHealth += 5;
@@ -1567,12 +1879,13 @@ function damageNearbyBot() {
 
     saveProgress();
     updateHUD();
+
     addChatMessage("SYSTEM", "BOT dikalahkan! +25 koin", true);
   }
 }
 
 // ========================================
-// CHAT DAN CHAT BUBBLE
+// CHAT
 // ========================================
 
 function createChat() {
@@ -1585,10 +1898,11 @@ function createChat() {
     const message = input.value.trim();
     if (!message) return;
 
-    addChatMessage(username, message, true);
-
-    if (multiplayer && typeof multiplayer.sendChat === "function") {
+    if (multiplayer && multiplayer.connected) {
+      // MultiplayerClient mengirimkan callback pesan sendiri.
       multiplayer.sendChat(message);
+    } else {
+      addChatMessage(username, message, true);
     }
 
     input.value = "";
@@ -1604,24 +1918,39 @@ function createChat() {
   };
 }
 
+function findCharacterByName(name) {
+  if (name === username) return player;
+
+  if (remoteCharacters.has(name)) {
+    return remoteCharacters.get(name);
+  }
+
+  return null;
+}
+
 function addChatMessage(name, message, own = false) {
   const box = document.getElementById("chatMessages");
-  if (!box) return;
 
-  const line = document.createElement("div");
-  line.className = "chibi-chat-line";
-  line.textContent = name + ": " + message;
-  line.style.color = own ? "#8de2ff" : "#ffffff";
-  box.appendChild(line);
+  if (box) {
+    const line = document.createElement("div");
+    line.className = "chibi-chat-line";
+    line.textContent = name + ": " + message;
+    line.style.color = own ? "#8de2ff" : "#ffffff";
 
-  while (box.children.length > 20) box.removeChild(box.firstChild);
-  box.scrollTop = box.scrollHeight;
+    box.appendChild(line);
 
-  const target = name === username
-    ? player
-    : bots.find(bot => bot.userData.isBot && bot.userData.botIndex === -1);
+    while (box.children.length > 20) {
+      box.removeChild(box.firstChild);
+    }
 
-  if (target) createChatBubble(target, message);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  const target = findCharacterByName(name);
+
+  if (target) {
+    createChatBubble(target, message);
+  }
 }
 
 function createChatBubble(character, message) {
@@ -1630,6 +1959,7 @@ function createChatBubble(character, message) {
   canvas.height = 128;
 
   const ctx = canvas.getContext("2d");
+
   ctx.fillStyle = "rgba(255,255,255,0.95)";
   ctx.beginPath();
   ctx.roundRect(10, 10, 492, 95, 20);
@@ -1639,20 +1969,29 @@ function createChatBubble(character, message) {
   ctx.font = "bold 28px Arial";
   ctx.textAlign = "center";
 
-  let text = message;
+  let text = String(message);
   if (text.length > 32) text = text.slice(0, 29) + "...";
+
   ctx.fillText(text, 256, 68);
 
   const texture = new THREE.CanvasTexture(canvas);
+
   const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: texture, transparent: true })
+    new THREE.SpriteMaterial({
+      map: texture,
+      transparent: true
+    })
   );
 
   sprite.position.y = 4.8;
   sprite.scale.set(3.2, 0.8, 1);
   character.add(sprite);
 
-  chatBubbles.push({ sprite, character, time: 3 });
+  chatBubbles.push({
+    sprite,
+    character,
+    time: 3
+  });
 }
 
 function updateChatBubbles(delta) {
@@ -1662,7 +2001,7 @@ function updateChatBubbles(delta) {
 
     if (bubble.time <= 0) {
       bubble.character.remove(bubble.sprite);
-      bubble.sprite.material.map.dispose();
+      bubble.sprite.material.map?.dispose();
       bubble.sprite.material.dispose();
       chatBubbles.splice(i, 1);
     }
@@ -1670,7 +2009,7 @@ function updateChatBubbles(delta) {
 }
 
 // ========================================
-// KONTROL GAME
+// CONTROLS
 // ========================================
 
 function createControls() {
@@ -1694,30 +2033,55 @@ function createControls() {
     moveY = Math.abs(joystickY) > 0.05 ? joystickY : keyboardY;
   }
 
-  const knob = document.createElement("div");
-
-  knob.style.cssText = `
-    position:absolute;
-    width:45px;
-    height:45px;
-    top:32px;
-    left:32px;
-    border-radius:50%;
-    background:#ffffffbb;
-    border:2px solid white;
-    pointer-events:none;
-  `;
-
   joystick.style.touchAction = "none";
 
-  if (!joystick.querySelector(".joystick-knob")) {
+  let knob = joystick.querySelector(".joystick-knob");
+
+  if (!knob) {
+    knob = document.createElement("div");
     knob.className = "joystick-knob";
+
+    knob.style.cssText = `
+      position:absolute;
+      width:45px;
+      height:45px;
+      top:50%;
+      left:50%;
+      border-radius:50%;
+      background:#ffffffbb;
+      border:2px solid white;
+      pointer-events:none;
+      transform:translate(-50%,-50%);
+    `;
+
     joystick.appendChild(knob);
   }
 
-  const joystickKnob = joystick.querySelector(".joystick-knob");
-
   let joyPointer = null;
+
+  function updateJoystick(e) {
+    const rect = joystick.getBoundingClientRect();
+    const centerX = rect.width / 2;
+    const centerY = rect.height / 2;
+
+    let dx = e.clientX - rect.left - centerX;
+    let dy = e.clientY - rect.top - centerY;
+
+    const distance = Math.hypot(dx, dy);
+    const max = Math.max(20, rect.width * 0.32);
+
+    if (distance > max) {
+      dx = dx / distance * max;
+      dy = dy / distance * max;
+    }
+
+    joystickX = dx / max;
+    joystickY = dy / max;
+
+    knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+
+    refreshMovementInput();
+  }
 
   joystick.addEventListener("pointerdown", e => {
     e.preventDefault();
@@ -1736,36 +2100,14 @@ function createControls() {
     updateJoystick(e);
   });
 
-  function updateJoystick(e) {
-    const rect = joystick.getBoundingClientRect();
-    const centerX = rect.width / 2;
-    const centerY = rect.height / 2;
-
-    let dx = e.clientX - rect.left - centerX;
-    let dy = e.clientY - rect.top - centerY;
-
-    const distance = Math.hypot(dx, dy);
-    const max = 35;
-
-    if (distance > max) {
-      dx = dx / distance * max;
-      dy = dy / distance * max;
-    }
-
-    joystickX = dx / max;
-    joystickY = dy / max;
-
-    joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-    refreshMovementInput();
-  }
-
   function resetJoystick(e) {
     if (e.pointerId !== joyPointer) return;
 
     joyPointer = null;
     joystickX = 0;
     joystickY = 0;
-    joystickKnob.style.transform = "translate(0px,0px)";
+
+    knob.style.transform = "translate(-50%,-50%)";
     refreshMovementInput();
   }
 
@@ -1780,6 +2122,7 @@ function createControls() {
 
   renderer.domElement.addEventListener("pointerdown", e => {
     if (lookPointer !== null) return;
+
     lookPointer = e.pointerId;
     lastX = e.clientX;
     lastY = e.clientY;
@@ -1820,12 +2163,21 @@ function createControls() {
     }
 
     if (key === "f") performAttack();
-    if (key === "g" && hasShield) isDefending = true;
+
+    if (key === "g" && hasShield) {
+      isDefending = true;
+      updateDefendButton();
+    }
   });
 
   window.addEventListener("keyup", e => {
     keys[e.key.toLowerCase()] = false;
-    if (e.key.toLowerCase() === "g") isDefending = false;
+
+    if (e.key.toLowerCase() === "g") {
+      isDefending = false;
+      updateDefendButton();
+    }
+
     refreshMovementInput();
   });
 
@@ -1874,6 +2226,8 @@ function createControls() {
     e.stopPropagation();
     cameraYaw += Math.PI;
   };
+
+  setupDefendButton();
 }
 
 function performAttack() {
@@ -1886,7 +2240,7 @@ function performAttack() {
 }
 
 // ========================================
-// KAMERA
+// CAMERA
 // ========================================
 
 function updateCamera() {
@@ -1921,8 +2275,17 @@ function updateGame(delta) {
 
   const direction = new THREE.Vector3(moveX, 0, moveY).normalize();
 
-  const forward = new THREE.Vector3(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
-  const right = new THREE.Vector3(Math.cos(cameraYaw), 0, -Math.sin(cameraYaw));
+  const forward = new THREE.Vector3(
+    -Math.sin(cameraYaw),
+    0,
+    -Math.cos(cameraYaw)
+  );
+
+  const right = new THREE.Vector3(
+    Math.cos(cameraYaw),
+    0,
+    -Math.sin(cameraYaw)
+  );
 
   const movement = new THREE.Vector3();
 
@@ -1932,10 +2295,7 @@ function updateGame(delta) {
   if (movement.length() > 0) {
     movement.normalize();
     player.position.addScaledVector(movement, world.speed * delta);
-
-    if (moveY <= 0) {
-      player.rotation.y = Math.atan2(movement.x, movement.z);
-    }
+    player.rotation.y = Math.atan2(movement.x, movement.z);
   }
 
   const t = clock.elapsedTime * 12;
@@ -1948,8 +2308,11 @@ function updateGame(delta) {
   if (moving) {
     leftLeg.rotation.x = Math.sin(t) * 0.7;
     rightLeg.rotation.x = Math.sin(t + Math.PI) * 0.7;
-    leftArm.rotation.x = Math.sin(t + Math.PI) * 0.55;
-    rightArm.rotation.x = Math.sin(t) * 0.55;
+
+    if (!isDefending && attackTime <= 0) {
+      leftArm.rotation.x = Math.sin(t + Math.PI) * 0.55;
+      rightArm.rotation.x = Math.sin(t) * 0.55;
+    }
   } else {
     leftLeg.rotation.x = 0;
     rightLeg.rotation.x = 0;
@@ -1961,15 +2324,18 @@ function updateGame(delta) {
   }
 
   if (isDefending && hasShield) {
-    leftArm.rotation.x = -1.15;
-    leftArm.rotation.z = 0.35;
+    // Perisai berada di tangan kanan
+    rightArm.rotation.x = -1.15;
+    rightArm.rotation.z = -0.35;
   } else {
-    leftArm.rotation.z = 0;
+    rightArm.rotation.z = 0;
   }
 
   if (attackTime > 0) {
     attackTime -= delta;
-    rightArm.rotation.x = -1.5;
+
+    // Senjata berada di tangan kiri
+    leftArm.rotation.x = -1.5;
   }
 
   attackCooldown = Math.max(0, attackCooldown - delta);
@@ -1980,6 +2346,7 @@ function updateGame(delta) {
 
     if (isSalto) {
       saltoProgress += delta / saltoDuration;
+
       player.userData.bodyPivot.rotation.x =
         Math.PI * 2 * Math.min(saltoProgress, 1);
 
@@ -2006,14 +2373,17 @@ function updateGame(delta) {
 
   for (const cloud of clouds) {
     cloud.position.x += delta * 1.2;
-    if (cloud.position.x > 300) cloud.position.x = -300;
+
+    if (cloud.position.x > 300) {
+      cloud.position.x = -300;
+    }
   }
 
   updateCamera();
 }
 
 // ========================================
-// LOOP GAME
+// ANIMATION LOOP
 // ========================================
 
 function animate() {
