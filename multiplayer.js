@@ -15,6 +15,7 @@ export class MultiplayerClient {
     this.maxPlayers = 20;
     this.level = 1;
     this.skin = {};
+    this.health = 100;
 
     this.channel = null;
     this.connected = false;
@@ -35,6 +36,7 @@ export class MultiplayerClient {
 
     this.onPlayersChange = options.onPlayersChange || (() => {});
     this.onConnectionChange = options.onConnectionChange || (() => {});
+    this.onChatMessage = options.onChatMessage || (() => {});
     this.onError = options.onError || console.error;
 
     this.clientId = this.getClientId();
@@ -99,6 +101,23 @@ export class MultiplayerClient {
       }
     );
 
+    // TERIMA CHAT DARI PEMAIN LAIN
+    this.channel.on(
+      "broadcast",
+      { event: "chat_message" },
+      ({ payload }) => {
+        if (!payload || !payload.message) return;
+        if (payload.playerId === this.clientId) return;
+
+        this.onChatMessage({
+          playerId: payload.playerId,
+          username: payload.username || "Player",
+          message: String(payload.message).slice(0, 120),
+          time: payload.time || Date.now()
+        });
+      }
+    );
+
     return new Promise((resolve, reject) => {
       let finished = false;
 
@@ -120,6 +139,7 @@ export class MultiplayerClient {
               playerId: this.clientId,
               username: this.username,
               level: this.level,
+              health: this.health,
               skin: this.skin,
               joinedAt: Date.now()
             });
@@ -209,12 +229,14 @@ export class MultiplayerClient {
           remote.userData.username = presence.username || "Player";
           remote.userData.targetPosition = new THREE.Vector3();
           remote.userData.targetRotation = 0;
+          remote.userData.health = presence.health ?? 100;
 
           this.remotes.set(id, remote);
         }
 
         remote.userData.username = presence.username || "Player";
         remote.userData.level = presence.level || 1;
+        remote.userData.health = presence.health ?? 100;
 
         if (presence.skin) {
           this.setRemoteSkin(remote, presence.skin);
@@ -279,6 +301,13 @@ export class MultiplayerClient {
     remote.userData.username = data.username || "Player";
     remote.userData.level = data.level || 1;
 
+    // DATA DARAH
+    remote.userData.health = THREE.MathUtils.clamp(
+      Number(data.health ?? 100),
+      0,
+      100
+    );
+
     if (data.position) {
       remote.userData.targetPosition.set(
         data.position.x || 0,
@@ -323,6 +352,12 @@ export class MultiplayerClient {
       this.skin = state.skin;
     }
 
+    this.health = THREE.MathUtils.clamp(
+      Number(state.health ?? this.health),
+      0,
+      100
+    );
+
     this.channel.send({
       type: "broadcast",
       event: "player_state",
@@ -331,6 +366,7 @@ export class MultiplayerClient {
         username: this.username,
         level: this.level,
         skin: this.skin,
+        health: this.health,
 
         position: state.position || {
           x: 0,
@@ -348,6 +384,47 @@ export class MultiplayerClient {
   }
 
   // ========================================
+  // KIRIM CHAT
+  // ========================================
+
+  async sendChat(message) {
+    if (!this.connected || !this.channel) {
+      return false;
+    }
+
+    const cleanMessage = String(message || "").trim().slice(0, 120);
+
+    if (!cleanMessage) return false;
+
+    try {
+      await this.channel.send({
+        type: "broadcast",
+        event: "chat_message",
+        payload: {
+          playerId: this.clientId,
+          username: this.username,
+          message: cleanMessage,
+          time: Date.now()
+        }
+      });
+
+      // Tampilkan juga pada pemain pengirim
+      this.onChatMessage({
+        playerId: this.clientId,
+        username: this.username,
+        message: cleanMessage,
+        time: Date.now()
+      });
+
+      return true;
+
+    } catch (error) {
+      this.onError(error);
+      return false;
+    }
+  }
+
+  // ========================================
   // PERBARUI CUSTOM PEMAIN SENDIRI
   // ========================================
 
@@ -361,6 +438,7 @@ export class MultiplayerClient {
         playerId: this.clientId,
         username: this.username,
         level: this.level,
+        health: this.health,
         skin: this.skin,
         joinedAt: Date.now()
       });
