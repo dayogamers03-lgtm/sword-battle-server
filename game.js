@@ -4,14 +4,10 @@ import { sb } from "./config.js";
 import { MultiplayerClient } from "./multiplayer.js";
 
 // ========================================
-// CHIBI KINGDOM PVP - FIXED GAME ENGINE
+// CHIBI KINGDOM PVP - GAME ENGINE UPGRADE
 // ========================================
 
 console.log("CHIBI KINGDOM PVP STARTED");
-
-// ========================================
-// VARIABEL UTAMA
-// ========================================
 
 let scene, camera, renderer, player;
 let animationId = null;
@@ -33,10 +29,22 @@ let lastJumpPress = 0;
 let isSalto = false;
 let saltoProgress = 0;
 let isPaused = false;
+let isDefending = false;
+
+let playerHealth = 100;
+let playerMaxHealth = 100;
+let coins = 0;
+let kills = 0;
+let level = 1;
+let exp = 0;
+
+let equippedWeapon = "sword";
+let hasShield = false;
+let attackCooldown = 0;
+let defendButton = null;
 
 const jumpDoubleTapTime = 350;
 const saltoDuration = 0.55;
-
 const clock = new THREE.Clock();
 
 const world = {
@@ -45,17 +53,18 @@ const world = {
 };
 
 const clouds = [];
+const bots = [];
+const chatBubbles = [];
 
-// ========================================
-// PENYIMPANAN AMAN
-// ========================================
+const BOT_LIMIT = 12;
+
+const ownedItems = loadOwnedItems();
 
 function storageGet(key, fallback = null) {
   try {
     const value = localStorage.getItem(key);
     return value === null ? fallback : value;
-  } catch (error) {
-    console.warn("LocalStorage tidak tersedia:", error);
+  } catch {
     return fallback;
   }
 }
@@ -64,7 +73,7 @@ function storageSet(key, value) {
   try {
     localStorage.setItem(key, value);
   } catch (error) {
-    console.warn("Gagal menyimpan data:", error);
+    console.warn("Storage error:", error);
   }
 }
 
@@ -72,36 +81,59 @@ function cloneData(data) {
   return JSON.parse(JSON.stringify(data));
 }
 
+function loadOwnedItems() {
+  try {
+    return JSON.parse(storageGet("chibiOwnedItems", '["sword"]'));
+  } catch {
+    return ["sword"];
+  }
+}
+
+function saveProgress() {
+  storageSet("chibiCoins", String(coins));
+  storageSet("chibiKills", String(kills));
+  storageSet("chibiLevel", String(level));
+  storageSet("chibiExp", String(exp));
+  storageSet("chibiOwnedItems", JSON.stringify(ownedItems));
+  storageSet("chibiWeapon", equippedWeapon);
+  storageSet("chibiShield", String(hasShield));
+}
+
+coins = Number(storageGet("chibiCoins", 0)) || 0;
+kills = Number(storageGet("chibiKills", 0)) || 0;
+level = Number(storageGet("chibiLevel", 1)) || 1;
+exp = Number(storageGet("chibiExp", 0)) || 0;
+equippedWeapon = storageGet("chibiWeapon", "sword");
+hasShield = storageGet("chibiShield", "false") === "true";
+
 // ========================================
-// CUSTOM KARAKTER
+// CUSTOM CHARACTER
 // ========================================
 
 const defaultCustomization = {
   body: "#2879d8",
   hands: "#ffd0a4",
   feet: "#252b39",
+  hairColor: "#252b39",
   accessories: {
-    wings: "none",
     armor: "none",
     backpack: "none",
     mask: "none",
-    hat: "none"
+    hat: "none",
+    hairstyle: "shortMale"
   },
   accessoryColors: {
-    wings: "#e8f4ff",
     armor: "#d5d9e0",
     backpack: "#8b552d",
     mask: "#252b39",
-    hat: "#e5b83e"
+    hat: "#e5b83e",
+    hairstyle: "#252b39"
   }
 };
 
 function loadCustomization() {
   try {
-    const saved = JSON.parse(
-      storageGet("chibiCustomization", "null")
-    );
-
+    const saved = JSON.parse(storageGet("chibiCustomization", "null"));
     if (!saved) return cloneData(defaultCustomization);
 
     return {
@@ -116,8 +148,7 @@ function loadCustomization() {
         ...(saved.accessoryColors || {})
       }
     };
-  } catch (error) {
-    console.warn("Data custom karakter rusak, memakai default.");
+  } catch {
     return cloneData(defaultCustomization);
   }
 }
@@ -152,88 +183,232 @@ if (savedUsername) {
   menuScreen.hidden = true;
 }
 
-// ========================================
-// USERNAME
-// ========================================
-
 document.getElementById("startButton").onclick = () => {
   const input = document.getElementById("usernameInput");
   const name = input.value.trim();
 
-  if (name.length < 3) {
-    alert("Username minimal 3 karakter!");
-    return;
-  }
-
-  if (name.length > 16) {
-    alert("Username maksimal 16 karakter!");
+  if (name.length < 3 || name.length > 16) {
+    alert("Username harus 3 sampai 16 karakter!");
     return;
   }
 
   username = name;
   storageSet("chibiUsername", username);
-
   usernameScreen.hidden = true;
   menuScreen.hidden = false;
-
-  console.log("Username:", username);
 };
 
 // ========================================
-// MEMULAI GAME
+// PROGRESS DAN INFO HUD
 // ========================================
 
-async function startGame(connectMultiplayer = false) {
-  menuScreen.hidden = true;
-  document.getElementById("featureScreen").hidden = true;
-  gameScreen.hidden = false;
+function createHUD() {
+  let hud = document.getElementById("chibiGameInfo");
 
-  if (!renderer) {
-    try {
-      initGame();
-    } catch (error) {
-      console.error("Gagal membuat game:", error);
-      alert("Game gagal dimuat. Periksa Console dan file game.");
-      gameScreen.hidden = true;
-      menuScreen.hidden = false;
-      return;
-    }
-  } else {
-    isPaused = false;
-    document.getElementById("pauseMenu").hidden = true;
-    document.getElementById("pauseButton").textContent = "Ⅱ PAUSE";
-    clock.start();
-
-    if (!animationId) animate();
+  if (!hud) {
+    hud = document.createElement("div");
+    hud.id = "chibiGameInfo";
+    gameScreen.appendChild(hud);
   }
 
-  resizeGame();
+  updateHUD();
+}
 
-  if (connectMultiplayer) {
-    if (!multiplayer) {
-      alert("Sistem multiplayer belum siap. Periksa config.js dan multiplayer.js.");
-      return;
-    }
+function updateHUD() {
+  const hud = document.getElementById("chibiGameInfo");
+  if (!hud) return;
 
-    try {
-      const joined = await multiplayer.connect();
+  hud.innerHTML = `
+    <div><b>❤️ HP: ${Math.ceil(playerHealth)}/${playerMaxHealth}</b></div>
+    <div style="height:7px;background:#333;border-radius:8px;overflow:hidden;margin:4px 0">
+      <div style="height:100%;width:${Math.max(0, playerHealth / playerMaxHealth * 100)}%;background:${playerHealth > 35 ? "#32d66b" : "#ef4545"}"></div>
+    </div>
+    <div>🪙 Koin: ${coins}</div>
+    <div>⭐ Level: ${level}</div>
+    <div>⚔️ Kalahkan: ${kills}</div>
+  `;
+}
 
-      if (!joined) {
-        alert("Server penuh! Maksimal 20 pemain.");
-      }
-    } catch (error) {
-      console.error("Multiplayer error:", error);
-      alert("Gagal terhubung ke server. Periksa koneksi internet.");
-    }
+function gainExperience(amount) {
+  exp += amount;
+
+  while (exp >= level * 100) {
+    exp -= level * 100;
+    level++;
+    playerMaxHealth += 10;
+    playerHealth = playerMaxHealth;
+    alert("LEVEL NAIK! Sekarang level " + level);
+  }
+
+  saveProgress();
+  updateHUD();
+
+  if (multiplayer) multiplayer.updateLevel(level);
+}
+
+// ========================================
+// SENJATA DAN SHIELD
+// ========================================
+
+function createWeapon(type) {
+  const group = new THREE.Group();
+
+  const metal = new THREE.MeshStandardMaterial({
+    color: type === "sword" ? 0xdce8f5 : type === "sickle" ? 0xb8c7d8 : 0x80512c,
+    metalness: 0.75,
+    roughness: 0.3
+  });
+
+  const handle = new THREE.MeshStandardMaterial({
+    color: 0x6b3c20,
+    roughness: 0.8
+  });
+
+  if (type === "sword") {
+    const blade = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 1.05, 0.12),
+      metal
+    );
+    blade.position.y = 0.55;
+    group.add(blade);
+
+    const guard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.55, 0.1, 0.16),
+      handle
+    );
+    guard.position.y = 0.05;
+    group.add(guard);
+
+    const grip = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.07, 0.07, 0.38, 8),
+      handle
+    );
+    grip.position.y = -0.2;
+    group.add(grip);
+  } else if (type === "sickle") {
+    const shaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.055, 0.055, 0.9, 8),
+      handle
+    );
+    group.add(shaft);
+
+    const blade = new THREE.Mesh(
+      new THREE.TorusGeometry(0.35, 0.075, 8, 18, Math.PI),
+      metal
+    );
+    blade.position.set(0, 0.48, 0);
+    blade.rotation.z = Math.PI;
+    group.add(blade);
+  } else if (type === "bow") {
+    const bow = new THREE.Mesh(
+      new THREE.TorusGeometry(0.42, 0.055, 8, 20, Math.PI),
+      handle
+    );
+    bow.rotation.z = Math.PI / 2;
+    group.add(bow);
+
+    const string = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.012, 0.012, 0.8, 5),
+      metal
+    );
+    string.position.x = 0.01;
+    group.add(string);
+  }
+
+  group.scale.setScalar(0.8);
+  return group;
+}
+
+function createShield() {
+  const shield = new THREE.Group();
+
+  const plate = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.48, 0.48, 0.13, 8),
+    new THREE.MeshStandardMaterial({
+      color: 0x2985d6,
+      metalness: 0.5,
+      roughness: 0.35
+    })
+  );
+
+  plate.rotation.x = Math.PI / 2;
+  shield.add(plate);
+
+  const center = new THREE.Mesh(
+    new THREE.SphereGeometry(0.14, 12, 12),
+    new THREE.MeshStandardMaterial({
+      color: 0xffd34e,
+      metalness: 0.6
+    })
+  );
+
+  center.position.z = 0.09;
+  shield.add(center);
+
+  return shield;
+}
+
+function attachEquipment(character) {
+  if (!character.userData.rightArm || !character.userData.leftArm) return;
+
+  const right = character.userData.rightArm;
+  const left = character.userData.leftArm;
+
+  if (character.userData.weaponObject) {
+    right.remove(character.userData.weaponObject);
+  }
+
+  if (character.userData.shieldObject) {
+    left.remove(character.userData.shieldObject);
+  }
+
+  const weapon = createWeapon(equippedWeapon);
+  weapon.position.set(0, -0.65, 0.15);
+  weapon.rotation.x = -0.15;
+  right.add(weapon);
+  character.userData.weaponObject = weapon;
+
+  if (hasShield) {
+    const shield = createShield();
+    shield.position.set(0, -0.58, 0.22);
+    left.add(shield);
+    character.userData.shieldObject = shield;
   }
 }
 
-document.getElementById("playButton").onclick = () => {
-  startGame(true);
-};
+function updateDefendButton() {
+  if (!hasShield) {
+    if (defendButton) defendButton.remove();
+    defendButton = null;
+    return;
+  }
+
+  if (!defendButton) {
+    defendButton = document.createElement("button");
+    defendButton.id = "defendButton";
+    defendButton.textContent = "TANGKIS";
+    document.getElementById("mobileControls").appendChild(defendButton);
+
+    defendButton.onpointerdown = e => {
+      e.preventDefault();
+      e.stopPropagation();
+      isDefending = true;
+      defendButton.style.filter = "brightness(1.4)";
+    };
+
+    const stopDefend = () => {
+      isDefending = false;
+      if (defendButton) defendButton.style.filter = "";
+    };
+
+    defendButton.onpointerup = stopDefend;
+    defendButton.onpointercancel = stopDefend;
+    defendButton.onpointerleave = stopDefend;
+  }
+}
 
 // ========================================
-// SISTEM AKSESORI
+// AKSESORI KARAKTER
 // ========================================
 
 function addAccessory(character, type, model, color) {
@@ -244,146 +419,149 @@ function addAccessory(character, type, model, color) {
 
   const material = new THREE.MeshStandardMaterial({
     color,
-    roughness: 0.65,
-    metalness: type === "armor" ? 0.45 : 0.1
+    roughness: 0.55,
+    metalness: type === "armor" || type === "hat" ? 0.45 : 0.1
   });
 
-  const addMesh = (geometry, x, y, z, sx = 1, sy = 1, sz = 1) => {
-    const mesh = new THREE.Mesh(geometry, material);
+  const add = (geometry, x, y, z, sx = 1, sy = 1, sz = 1, mat = material) => {
+    const mesh = new THREE.Mesh(geometry, mat);
     mesh.position.set(x, y, z);
     mesh.scale.set(sx, sy, sz);
     mesh.castShadow = true;
+    mesh.receiveShadow = true;
     group.add(mesh);
     return mesh;
   };
 
-  // SAYAP
-  if (type === "wings") {
-    if (["angel", "dragon", "demon"].includes(model)) {
-      for (const side of [-1, 1]) {
-        const wing = new THREE.Group();
-        wing.position.set(side * 0.48, 0.35, -0.35);
-        wing.rotation.z = side * -0.35;
-
-        const base = new THREE.Mesh(
-          new THREE.SphereGeometry(0.35, 12, 12),
-          material
-        );
-
-        base.scale.set(1.1, 1.5, 0.25);
-        wing.add(base);
-
-        for (let i = 0; i < 4; i++) {
-          const feather = new THREE.Mesh(
-            new THREE.ConeGeometry(0.17, 0.85, 8),
-            material
-          );
-
-          feather.position.set(
-            side * (0.2 + i * 0.12),
-            -0.25 - i * 0.08,
-            0
-          );
-
-          feather.rotation.z = side * -0.7;
-          wing.add(feather);
-        }
-
-        group.add(wing);
-      }
-    }
-  }
-
-  // ARMOR
   if (type === "armor") {
-    if (["iron", "gold", "knight"].includes(model)) {
-      addMesh(
-        new THREE.BoxGeometry(1.05, 0.85, 0.35),
-        0, -0.12, 0
-      );
+    // Pelindung dada depan
+    add(new THREE.BoxGeometry(0.98, 0.9, 0.22), 0, -0.12, 0.37);
 
+    // Pelindung punggung
+    add(new THREE.BoxGeometry(0.98, 0.9, 0.18), 0, -0.12, -0.36);
+
+    // Pelindung samping
+    for (const side of [-1, 1]) {
+      add(new THREE.BoxGeometry(0.18, 0.8, 0.65), side * 0.47, -0.12, 0);
+      add(new THREE.SphereGeometry(0.29, 12, 12), side * 0.55, 0.25, 0, 1, 0.85, 1);
+    }
+
+    if (model === "gold") {
+      add(new THREE.BoxGeometry(0.18, 0.65, 0.06), 0, -0.1, 0.5, 1, 1, 1);
+      add(new THREE.SphereGeometry(0.15, 12, 12), 0, 0.2, 0.51);
+    }
+
+    if (model === "knight") {
+      add(new THREE.ConeGeometry(0.18, 0.45, 4), 0, 0.4, 0.48);
       for (const side of [-1, 1]) {
-        addMesh(
-          new THREE.SphereGeometry(0.28, 12, 12),
-          side * 0.58, 0.18, 0,
-          1, 0.8, 0.8
-        );
+        add(new THREE.BoxGeometry(0.22, 0.5, 0.35), side * 0.52, -0.4, 0);
       }
+    }
+
+    if (model === "iron") {
+      add(new THREE.BoxGeometry(0.18, 0.7, 0.06), 0, -0.1, 0.5);
     }
   }
 
-  // BACKPACK
   if (type === "backpack") {
-    if (["small", "adventure", "royal"].includes(model)) {
-      addMesh(
-        new THREE.BoxGeometry(0.65, 0.8, 0.35),
-        0, 0.05, -0.55
-      );
-
-      addMesh(
-        new THREE.SphereGeometry(0.13, 10, 10),
-        0, 0.5, -0.55,
-        1, 1, 0.7
-      );
+    if (model === "small") {
+      add(new THREE.BoxGeometry(0.55, 0.6, 0.35), 0, 0.05, -0.57);
+      add(new THREE.BoxGeometry(0.4, 0.16, 0.12), 0, -0.15, -0.78);
     }
-  }
 
-  // MASK
-  if (type === "mask") {
-    if (["ninja", "skull", "royal"].includes(model)) {
-      addMesh(
-        new THREE.SphereGeometry(0.48, 16, 12),
-        0, 1.05, 0.57,
-        1, 0.48, 0.25
-      );
-
-      const eyeMaterial = new THREE.MeshBasicMaterial({
-        color: 0x111111
-      });
-
+    if (model === "adventure") {
+      add(new THREE.BoxGeometry(0.72, 0.9, 0.43), 0, 0.05, -0.6);
+      add(new THREE.SphereGeometry(0.16, 10, 10), 0, 0.55, -0.6);
       for (const side of [-1, 1]) {
-        const eye = new THREE.Mesh(
-          new THREE.SphereGeometry(0.09, 10, 10),
-          eyeMaterial
-        );
+        add(new THREE.BoxGeometry(0.2, 0.55, 0.25), side * 0.4, 0, -0.6);
+      }
+    }
 
-        eye.position.set(side * 0.23, 1.12, 0.79);
-        group.add(eye);
+    if (model === "royal") {
+      add(new THREE.BoxGeometry(0.78, 0.85, 0.38), 0, 0.05, -0.59);
+      add(new THREE.CylinderGeometry(0.22, 0.22, 0.15, 8), 0, 0.55, -0.59);
+      add(new THREE.SphereGeometry(0.15, 12, 12), 0, 0.7, -0.59);
+    }
+  }
+
+  if (type === "mask") {
+    const faceMaterial = material;
+
+    // Penutup wajah penuh
+    add(new THREE.SphereGeometry(0.52, 20, 16), 0, 1.05, 0.55, 1, 0.55, 0.35, faceMaterial);
+
+    const dark = new THREE.MeshStandardMaterial({ color: 0x111111 });
+
+    for (const side of [-1, 1]) {
+      add(new THREE.SphereGeometry(0.09, 10, 10), side * 0.23, 1.12, 0.82, 1, 0.7, 0.4, dark);
+    }
+
+    if (model === "skull") {
+      add(new THREE.BoxGeometry(0.22, 0.12, 0.07), 0, 0.83, 0.82, 1, 1, 1, dark);
+      for (let i = -1; i <= 1; i++) {
+        add(new THREE.BoxGeometry(0.06, 0.15, 0.06), i * 0.1, 0.75, 0.84, 1, 1, 1, dark);
+      }
+    }
+
+    if (model === "royal") {
+      add(new THREE.ConeGeometry(0.12, 0.25, 4), 0, 1.48, 0.55);
+      add(new THREE.SphereGeometry(0.08, 10, 10), 0, 1.25, 0.84);
+    }
+
+    if (model === "demon") {
+      for (const side of [-1, 1]) {
+        add(new THREE.ConeGeometry(0.13, 0.45, 8), side * 0.4, 1.55, 0.5, 1, 1, 1);
       }
     }
   }
 
-  // HAT
   if (type === "hat") {
-    if (["crown", "wizard", "cowboy"].includes(model)) {
-      addMesh(
-        new THREE.CylinderGeometry(0.52, 0.52, 0.12, 20),
-        0, 1.8, 0
-      );
+    if (model === "crown") {
+      add(new THREE.CylinderGeometry(0.48, 0.48, 0.12, 16), 0, 1.8, 0);
+      add(new THREE.CylinderGeometry(0.36, 0.48, 0.3, 8), 0, 2.0, 0);
 
-      if (model === "crown") {
-        addMesh(
-          new THREE.CylinderGeometry(0.35, 0.48, 0.35, 8),
-          0, 2.02, 0
-        );
-
-        for (let i = 0; i < 5; i++) {
-          addMesh(
-            new THREE.SphereGeometry(0.09, 8, 8),
-            -0.3 + i * 0.15, 2.25, 0
-          );
-        }
-      } else if (model === "wizard") {
-        addMesh(
-          new THREE.ConeGeometry(0.4, 0.8, 12),
-          0, 2.22, 0
-        );
-      } else {
-        addMesh(
-          new THREE.CylinderGeometry(0.3, 0.3, 0.3, 12),
-          0, 1.98, 0
-        );
+      for (let i = 0; i < 5; i++) {
+        add(new THREE.SphereGeometry(0.08, 8, 8), -0.3 + i * 0.15, 2.2, 0);
       }
+    }
+
+    if (model === "wizard") {
+      add(new THREE.CylinderGeometry(0.52, 0.52, 0.1, 20), 0, 1.82, 0);
+      add(new THREE.ConeGeometry(0.43, 0.9, 12), 0, 2.25, 0);
+    }
+
+    if (model === "cowboy") {
+      add(new THREE.CylinderGeometry(0.68, 0.68, 0.09, 20), 0, 1.8, 0);
+      add(new THREE.CylinderGeometry(0.32, 0.38, 0.3, 16), 0, 1.98, 0);
+    }
+  }
+
+  if (type === "hairstyle") {
+    const hairMaterial = new THREE.MeshStandardMaterial({
+      color,
+      roughness: 0.9
+    });
+
+    if (model === "shortMale") {
+      add(new THREE.SphereGeometry(0.73, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.48), 0, 1.42, 0, 1, 1, 1, hairMaterial);
+    }
+
+    if (model === "longMale") {
+      add(new THREE.SphereGeometry(0.73, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), 0, 1.42, 0, 1, 1, 1, hairMaterial);
+      add(new THREE.BoxGeometry(0.25, 0.95, 0.22), -0.5, 0.85, -0.18, 1, 1, 1, hairMaterial);
+      add(new THREE.BoxGeometry(0.25, 0.95, 0.22), 0.5, 0.85, -0.18, 1, 1, 1, hairMaterial);
+    }
+
+    if (model === "shortFemale") {
+      add(new THREE.SphereGeometry(0.74, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), 0, 1.42, 0, 1, 1, 1, hairMaterial);
+      add(new THREE.SphereGeometry(0.24, 12, 12), -0.55, 1.18, 0.05, 1, 1.3, 1, hairMaterial);
+      add(new THREE.SphereGeometry(0.24, 12, 12), 0.55, 1.18, 0.05, 1, 1.3, 1, hairMaterial);
+    }
+
+    if (model === "longFemale") {
+      add(new THREE.SphereGeometry(0.74, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), 0, 1.42, 0, 1, 1, 1, hairMaterial);
+      add(new THREE.BoxGeometry(0.3, 1.25, 0.3), -0.52, 0.65, -0.05, 1, 1, 1, hairMaterial);
+      add(new THREE.BoxGeometry(0.3, 1.25, 0.3), 0.52, 0.65, -0.05, 1, 1, 1, hairMaterial);
     }
   }
 
@@ -403,13 +581,7 @@ function applyCustomization(character) {
   if (data.accessoryRoot) {
     data.accessoryRoot.clear();
 
-    for (const type of [
-      "wings",
-      "armor",
-      "backpack",
-      "mask",
-      "hat"
-    ]) {
+    for (const type of ["armor", "backpack", "mask", "hat", "hairstyle"]) {
       addAccessory(
         character,
         type,
@@ -418,6 +590,8 @@ function applyCustomization(character) {
       );
     }
   }
+
+  attachEquipment(character);
 }
 
 function saveCustomization() {
@@ -425,7 +599,7 @@ function saveCustomization() {
 }
 
 // ========================================
-// LAYAR CUSTOM KARAKTER
+// CUSTOM SCREEN
 // ========================================
 
 function openCustomization(content) {
@@ -439,25 +613,17 @@ function openCustomization(content) {
       </div>
 
       <div class="custom-section">
-        <h3>AKSESORI</h3>
+        <h3>MODEL AKSESORI</h3>
         <div id="accessoryOptions"></div>
       </div>
 
       <div class="custom-section">
         <h3>WARNA KARAKTER</h3>
         <div class="custom-colors">
-          <label class="custom-color-item">
-            Badan
-            <input type="color" id="bodyColor">
-          </label>
-          <label class="custom-color-item">
-            Tangan
-            <input type="color" id="handsColor">
-          </label>
-          <label class="custom-color-item">
-            Kaki
-            <input type="color" id="feetColor">
-          </label>
+          <label class="custom-color-item">Badan<input type="color" id="bodyColor"></label>
+          <label class="custom-color-item">Tangan<input type="color" id="handsColor"></label>
+          <label class="custom-color-item">Kaki<input type="color" id="feetColor"></label>
+          <label class="custom-color-item">Rambut<input type="color" id="hairColor"></label>
         </div>
       </div>
 
@@ -476,13 +642,13 @@ function openCustomization(content) {
   startCustomPreview();
 
   const categories = {
-    wings: {
-      title: "Sayap",
+    hairstyle: {
+      title: "Gaya Rambut",
       options: {
-        none: "Tanpa Sayap",
-        angel: "Sayap Malaikat",
-        demon: "Sayap Iblis",
-        dragon: "Sayap Naga"
+        shortMale: "Rambut Pria Pendek",
+        longMale: "Rambut Pria Panjang",
+        shortFemale: "Rambut Wanita Pendek",
+        longFemale: "Rambut Wanita Panjang"
       }
     },
     armor: {
@@ -509,7 +675,8 @@ function openCustomization(content) {
         none: "Tanpa Topeng",
         ninja: "Topeng Ninja",
         skull: "Topeng Tengkorak",
-        royal: "Topeng Raja"
+        royal: "Topeng Raja",
+        demon: "Topeng Iblis"
       }
     },
     hat: {
@@ -530,12 +697,9 @@ function openCustomization(content) {
     if (player) applyCustomization(player);
 
     document.querySelectorAll(".custom-option").forEach(button => {
-      const type = button.dataset.type;
-      const model = button.dataset.model;
-
       button.classList.toggle(
         "selected",
-        customization.accessories[type] === model
+        customization.accessories[button.dataset.type] === button.dataset.model
       );
     });
   }
@@ -567,28 +731,23 @@ function openCustomization(content) {
     optionBox.appendChild(grid);
   }
 
-  const bodyColor = document.getElementById("bodyColor");
-  const handsColor = document.getElementById("handsColor");
-  const feetColor = document.getElementById("feetColor");
+  for (const [id, key] of [
+    ["bodyColor", "body"],
+    ["handsColor", "hands"],
+    ["feetColor", "feet"],
+    ["hairColor", "hairColor"]
+  ]) {
+    const input = document.getElementById(id);
+    input.value = customization[key];
 
-  bodyColor.value = customization.body;
-  handsColor.value = customization.hands;
-  feetColor.value = customization.feet;
-
-  bodyColor.oninput = () => {
-    customization.body = bodyColor.value;
-    refreshPreview();
-  };
-
-  handsColor.oninput = () => {
-    customization.hands = handsColor.value;
-    refreshPreview();
-  };
-
-  feetColor.oninput = () => {
-    customization.feet = feetColor.value;
-    refreshPreview();
-  };
+    input.oninput = () => {
+      customization[key] = input.value;
+      if (key === "hairColor") {
+        customization.accessoryColors.hairstyle = input.value;
+      }
+      refreshPreview();
+    };
+  }
 
   const colorBox = document.getElementById("accessoryColors");
 
@@ -613,6 +772,7 @@ function openCustomization(content) {
   document.getElementById("saveCustomButton").onclick = () => {
     saveCustomization();
     if (player) applyCustomization(player);
+    if (multiplayer) multiplayer.updateSkin(customization);
     alert("Custom karakter berhasil disimpan!");
   };
 
@@ -657,13 +817,7 @@ function startCustomPreview() {
   const width = Math.max(canvas.clientWidth, 1);
   const height = Math.max(canvas.clientHeight, 1);
 
-  previewCamera = new THREE.PerspectiveCamera(
-    38,
-    width / height,
-    0.1,
-    100
-  );
-
+  previewCamera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
   previewCamera.position.set(0, 2.4, 7.5);
   previewCamera.lookAt(0, 1.5, 0);
 
@@ -673,16 +827,11 @@ function startCustomPreview() {
     alpha: false
   });
 
-  previewRenderer.setPixelRatio(
-    Math.min(window.devicePixelRatio || 1, 1.5)
-  );
-
+  previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   previewRenderer.setSize(width, height);
   previewRenderer.outputColorSpace = THREE.SRGBColorSpace;
 
-  previewScene.add(
-    new THREE.HemisphereLight(0xffffff, 0x40516a, 2)
-  );
+  previewScene.add(new THREE.HemisphereLight(0xffffff, 0x40516a, 2));
 
   const sun = new THREE.DirectionalLight(0xffffff, 2);
   sun.position.set(4, 8, 5);
@@ -704,7 +853,6 @@ function startCustomPreview() {
 
   canvas.onpointermove = e => {
     if (!dragging || !previewCharacter) return;
-
     previewCharacter.rotation.y += (e.clientX - lastX) * 0.01;
     lastX = e.clientX;
   };
@@ -747,9 +895,7 @@ function openFeature(name) {
       <button id="joinWorldButton">MASUK SERVER</button>
     `;
 
-    document.getElementById("joinWorldButton").onclick = () => {
-      startGame(true);
-    };
+    document.getElementById("joinWorldButton").onclick = () => startGame(true);
   }
 
   if (name === "PERTEMANAN") {
@@ -758,20 +904,65 @@ function openFeature(name) {
       <input id="friendSearch" placeholder="Masukkan username">
       <button id="searchFriendButton">CARI PEMAIN</button>
       <h3>DAFTAR TEMAN</h3>
-      <p>Belum ada teman.</p>
+      <p>Fitur permintaan teman akan diaktifkan melalui multiplayer.js.</p>
     `;
   }
 
   if (name === "SHOP") {
-    content.innerHTML = `
-      <h3>KOINS: 0</h3>
-      <p>Pedang - 100 koin</p>
-      <button disabled>BELI</button>
-      <p>Sabit - 200 koin</p>
-      <button disabled>BELI</button>
-      <p>Busur - 150 koin</p>
-      <button disabled>BELI</button>
-    `;
+    const items = [
+      { id: "sword", name: "Pedang", price: 0 },
+      { id: "sickle", name: "Sabit", price: 200 },
+      { id: "bow", name: "Busur", price: 150 },
+      { id: "shield", name: "Shield", price: 250 }
+    ];
+
+    content.innerHTML = `<h3>🪙 KOIN: ${coins}</h3><div id="shopItems"></div>`;
+
+    const box = document.getElementById("shopItems");
+
+    for (const item of items) {
+      const owned = ownedItems.includes(item.id);
+      const equipped = item.id === "shield" ? hasShield : equippedWeapon === item.id;
+
+      const section = document.createElement("div");
+      section.style.cssText = "padding:12px;margin:10px 0;background:#263e59;border-radius:10px";
+
+      const title = document.createElement("h3");
+      title.textContent = item.name + " - " + item.price + " koin";
+
+      const button = document.createElement("button");
+      button.textContent = equipped ? "DIPAKAI" : owned ? "PAKAI" : "BELI";
+
+      button.onclick = () => {
+        if (!ownedItems.includes(item.id)) {
+          if (coins < item.price) {
+            alert("Koin kamu belum cukup!");
+            return;
+          }
+
+          coins -= item.price;
+          ownedItems.push(item.id);
+        }
+
+        if (item.id === "shield") {
+          hasShield = true;
+        } else {
+          equippedWeapon = item.id;
+        }
+
+        saveProgress();
+
+        if (player) {
+          attachEquipment(player);
+          updateDefendButton();
+        }
+
+        openFeature("SHOP");
+      };
+
+      section.append(title, button);
+      box.appendChild(section);
+    }
   }
 
   if (name === "CUSTOM KARAKTER") {
@@ -783,10 +974,11 @@ function openFeature(name) {
 
   if (name === "STATISTIK") {
     content.innerHTML = `
-      <h3>LEVEL 1</h3>
-      <p>EXP: 0</p>
-      <p>KOIN: 0</p>
-      <p>KEMENANGAN: 0</p>
+      <h3>LEVEL ${level}</h3>
+      <p>EXP: ${exp}/${level * 100}</p>
+      <p>KOIN: ${coins}</p>
+      <p>KEMENANGAN: ${kills}</p>
+      <p>HP MAKSIMAL: ${playerMaxHealth}</p>
     `;
   }
 
@@ -794,35 +986,64 @@ function openFeature(name) {
   menuScreen.hidden = true;
 }
 
-document.getElementById("serverButton").onclick = () => {
-  openFeature("MULTIPLAYER");
-};
-
-document.getElementById("friendsButton").onclick = () => {
-  openFeature("PERTEMANAN");
-};
-
-document.getElementById("shopButton").onclick = () => {
-  openFeature("SHOP");
-};
-
-document.getElementById("customButton").onclick = () => {
-  openFeature("CUSTOM KARAKTER");
-};
-
-document.getElementById("statsButton").onclick = () => {
-  openFeature("STATISTIK");
-};
+document.getElementById("serverButton").onclick = () => openFeature("MULTIPLAYER");
+document.getElementById("friendsButton").onclick = () => openFeature("PERTEMANAN");
+document.getElementById("shopButton").onclick = () => openFeature("SHOP");
+document.getElementById("customButton").onclick = () => openFeature("CUSTOM KARAKTER");
+document.getElementById("statsButton").onclick = () => openFeature("STATISTIK");
 
 document.getElementById("featureBackButton").onclick = () => {
   stopCustomPreview();
-
   document.getElementById("featureScreen").hidden = true;
   document.getElementById("menuScreen").hidden = false;
 };
 
 // ========================================
-// PAUSE
+// MULAI GAME
+// ========================================
+
+async function startGame(connectMultiplayer = false) {
+  menuScreen.hidden = true;
+  document.getElementById("featureScreen").hidden = true;
+  gameScreen.hidden = false;
+
+  if (!renderer) {
+    try {
+      initGame();
+    } catch (error) {
+      console.error("Gagal membuat game:", error);
+      alert("Game gagal dimuat. Periksa Console.");
+      gameScreen.hidden = true;
+      menuScreen.hidden = false;
+      return;
+    }
+  } else {
+    isPaused = false;
+    document.getElementById("pauseMenu").hidden = true;
+    document.getElementById("pauseButton").textContent = "Ⅱ PAUSE";
+    clock.start();
+    if (!animationId) animate();
+  }
+
+  resizeGame();
+
+  if (connectMultiplayer && multiplayer) {
+    try {
+      const joined = await multiplayer.connect();
+
+      if (!joined) alert("Server penuh atau gagal masuk.");
+      else multiplayer.updateSkin(customization);
+    } catch (error) {
+      console.error("Multiplayer error:", error);
+      alert("Gagal terhubung ke server.");
+    }
+  }
+}
+
+document.getElementById("playButton").onclick = () => startGame(false);
+
+// ========================================
+// PAUSE DAN HOME
 // ========================================
 
 document.getElementById("pauseButton").onclick = () => {
@@ -833,6 +1054,7 @@ document.getElementById("pauseButton").onclick = () => {
 document.getElementById("resumeButton").onclick = () => {
   isPaused = false;
   document.getElementById("pauseMenu").hidden = true;
+  clock.start();
 };
 
 document.getElementById("homeButton").onclick = async () => {
@@ -843,7 +1065,7 @@ document.getElementById("homeButton").onclick = async () => {
     try {
       await multiplayer.disconnect();
     } catch (error) {
-      console.error("Gagal keluar server:", error);
+      console.error(error);
     }
   }
 
@@ -857,7 +1079,7 @@ document.getElementById("homeButton").onclick = async () => {
 };
 
 // ========================================
-// MEMBUAT GAME
+// INISIALISASI GAME
 // ========================================
 
 function initGame() {
@@ -877,26 +1099,15 @@ function initGame() {
     powerPreference: "high-performance"
   });
 
-  renderer.setPixelRatio(
-    Math.min(window.devicePixelRatio || 1, 1.5)
-  );
-
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-  document.getElementById("gameCanvas").appendChild(
-    renderer.domElement
-  );
+  document.getElementById("gameCanvas").appendChild(renderer.domElement);
 
-  const ambient = new THREE.HemisphereLight(
-    0xffffff,
-    0x56734b,
-    2
-  );
-
-  scene.add(ambient);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x56734b, 2));
 
   const sunlight = new THREE.DirectionalLight(0xffffff, 2.5);
   sunlight.position.set(80, 120, 50);
@@ -912,7 +1123,9 @@ function initGame() {
   player = createChibi(username);
   scene.add(player);
 
-  // MULTIPLAYER
+  createBots();
+  createHUD();
+
   try {
     multiplayer = new MultiplayerClient({
       sb,
@@ -932,23 +1145,22 @@ function initGame() {
           z: player.position.z
         },
         rotation: player.rotation.y,
-        moving:
-          Math.abs(moveX) > 0.05 ||
-          Math.abs(moveY) > 0.05,
-        attacking: attackTime > 0
+        moving: Math.abs(moveX) > 0.05 || Math.abs(moveY) > 0.05,
+        attacking: attackTime > 0,
+        health: playerHealth,
+        skin: customization
       }),
 
       onPlayersChange: players => {
-        console.log("Pemain di server:", players.length + 1);
+        console.log("Pemain online:", players.length + 1);
       },
 
-      onConnectionChange: status => {
-        console.log("Status server:", status);
+      onChatMessage: data => {
+        addChatMessage(data.username || "Player", data.message, false);
       },
 
-      onError: error => {
-        console.error("Multiplayer:", error);
-      }
+      onConnectionChange: status => console.log("Server:", status),
+      onError: error => console.error("Multiplayer:", error)
     });
   } catch (error) {
     multiplayer = null;
@@ -959,46 +1171,32 @@ function initGame() {
   updateCamera();
 
   createControls();
+  createChat();
+  updateDefendButton();
 
   window.addEventListener("resize", resizeGame);
 
   clock.start();
 
-  if (animationId) {
-    cancelAnimationFrame(animationId);
-  }
-
+  if (animationId) cancelAnimationFrame(animationId);
   animate();
 }
 
 // ========================================
-// TANAH
+// DUNIA
 // ========================================
 
 function createGround() {
-  const geometry = new THREE.PlaneGeometry(
-    world.size,
-    world.size,
-    100,
-    100
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(world.size, world.size, 100, 100),
+    new THREE.MeshStandardMaterial({ color: 0x4f9b45, roughness: 1 })
   );
 
-  const material = new THREE.MeshStandardMaterial({
-    color: 0x4f9b45,
-    roughness: 1
-  });
-
-  const ground = new THREE.Mesh(geometry, material);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.05;
   ground.receiveShadow = true;
-
   scene.add(ground);
 }
-
-// ========================================
-// MATAHARI
-// ========================================
 
 function createSun() {
   const sun = new THREE.Mesh(
@@ -1010,37 +1208,20 @@ function createSun() {
   scene.add(sun);
 }
 
-// ========================================
-// AWAN
-// ========================================
-
 function createClouds() {
   clouds.length = 0;
 
   for (let i = 0; i < 25; i++) {
     const cloud = new THREE.Group();
-
-    const material = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 1
-    });
+    const material = new THREE.MeshStandardMaterial({ color: 0xffffff });
 
     for (let j = 0; j < 5; j++) {
       const puff = new THREE.Mesh(
-        new THREE.SphereGeometry(
-          3 + Math.random() * 2,
-          12,
-          12
-        ),
+        new THREE.SphereGeometry(3 + Math.random() * 2, 12, 12),
         material
       );
 
-      puff.position.set(
-        j * 3 - 6,
-        Math.random() * 2,
-        Math.random() * 2
-      );
-
+      puff.position.set(j * 3 - 6, Math.random() * 2, Math.random() * 2);
       cloud.add(puff);
     }
 
@@ -1054,10 +1235,6 @@ function createClouds() {
     clouds.push(cloud);
   }
 }
-
-// ========================================
-// POHON
-// ========================================
 
 function createTrees() {
   for (let i = 0; i < 90; i++) {
@@ -1076,12 +1253,10 @@ function createTrees() {
     );
 
     leaves.position.y = 5;
-
     trunk.castShadow = true;
     leaves.castShadow = true;
 
-    tree.add(trunk);
-    tree.add(leaves);
+    tree.add(trunk, leaves);
 
     tree.position.set(
       Math.random() * 400 - 200,
@@ -1090,7 +1265,6 @@ function createTrees() {
     );
 
     if (tree.position.length() < 18) continue;
-
     scene.add(tree);
   }
 }
@@ -1106,91 +1280,51 @@ function createChibi(name) {
   bodyPivot.position.y = 1.5;
   character.add(bodyPivot);
 
-  const skin = new THREE.MeshStandardMaterial({
-    color: 0xffd0a4,
-    roughness: 0.8
-  });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xffd0a4, roughness: 0.8 });
+  const clothes = new THREE.MeshStandardMaterial({ color: 0x2879d8, roughness: 0.8 });
+  const armMaterial = new THREE.MeshStandardMaterial({ color: 0x2879d8, roughness: 0.8 });
+  const handMaterial = new THREE.MeshStandardMaterial({ color: 0xffd0a4, roughness: 0.8 });
+  const legMaterial = new THREE.MeshStandardMaterial({ color: 0x252b39 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x252b39 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xffffff });
 
-  const clothes = new THREE.MeshStandardMaterial({
-    color: 0x2879d8,
-    roughness: 0.8
-  });
-
-  const armMaterial = new THREE.MeshStandardMaterial({
-    color: 0x2879d8,
-    roughness: 0.8
-  });
-
-  const handMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffd0a4,
-    roughness: 0.8
-  });
-
-  const legMaterial = new THREE.MeshStandardMaterial({
-    color: 0x252b39
-  });
-
-  const dark = new THREE.MeshStandardMaterial({
-    color: 0x252b39
-  });
-
-  const white = new THREE.MeshStandardMaterial({
-    color: 0xffffff
-  });
-
-  // BADAN
   const body = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.48, 0.65, 5, 12),
     clothes
   );
 
-  body.position.y = 1.35 - 1.5;
+  body.position.y = -0.15;
   body.castShadow = true;
   bodyPivot.add(body);
 
-  // KEPALA
   const head = new THREE.Mesh(
     new THREE.SphereGeometry(0.7, 24, 24),
     skin
   );
 
-  head.position.y = 2.65 - 1.5;
+  head.position.y = 1.15;
   head.scale.set(1, 1.05, 0.95);
   head.castShadow = true;
   bodyPivot.add(head);
 
-  // RAMBUT
   const hair = new THREE.Mesh(
-    new THREE.SphereGeometry(
-      0.72, 20, 16, 0,
-      Math.PI * 2, 0, Math.PI * 0.55
-    ),
+    new THREE.SphereGeometry(0.72, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.55),
     dark
   );
 
-  hair.position.y = 2.92 - 1.5;
+  hair.position.y = 1.42;
   bodyPivot.add(hair);
 
-  // MATA
   for (const x of [-0.24, 0.24]) {
-    const eye = new THREE.Mesh(
-      new THREE.SphereGeometry(0.075, 12, 12),
-      dark
-    );
-
-    eye.position.set(x, 2.7 - 1.5, 0.63);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 12), dark);
+    eye.position.set(x, 1.2, 0.63);
     bodyPivot.add(eye);
 
-    const shine = new THREE.Mesh(
-      new THREE.SphereGeometry(0.025, 8, 8),
-      white
-    );
-
-    shine.position.set(x - 0.02, 2.73 - 1.5, 0.69);
+    const shine = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), white);
+    shine.position.set(x - 0.02, 1.23, 0.69);
     bodyPivot.add(shine);
   }
 
-  // TANGAN
   const leftArm = new THREE.Group();
   const rightArm = new THREE.Group();
 
@@ -1215,13 +1349,11 @@ function createChibi(name) {
   makeArm(leftArm);
   makeArm(rightArm);
 
-  leftArm.position.set(-0.58, 1.8 - 1.5, 0);
-  rightArm.position.set(0.58, 1.8 - 1.5, 0);
+  leftArm.position.set(-0.58, 0.3, 0);
+  rightArm.position.set(0.58, 0.3, 0);
 
-  bodyPivot.add(leftArm);
-  bodyPivot.add(rightArm);
+  bodyPivot.add(leftArm, rightArm);
 
-  // KAKI
   const leftLeg = new THREE.Group();
   const rightLeg = new THREE.Group();
 
@@ -1238,13 +1370,11 @@ function createChibi(name) {
   makeLeg(leftLeg);
   makeLeg(rightLeg);
 
-  leftLeg.position.set(-0.25, 0.85 - 1.5, 0);
-  rightLeg.position.set(0.25, 0.85 - 1.5, 0);
+  leftLeg.position.set(-0.25, -0.65, 0);
+  rightLeg.position.set(0.25, -0.65, 0);
 
-  bodyPivot.add(leftLeg);
-  bodyPivot.add(rightLeg);
+  bodyPivot.add(leftLeg, rightLeg);
 
-  // DATA ANIMASI
   character.userData.bodyPivot = bodyPivot;
   character.userData.leftArm = leftArm;
   character.userData.rightArm = rightArm;
@@ -1260,47 +1390,283 @@ function createChibi(name) {
   bodyPivot.add(accessoryRoot);
   character.userData.accessoryRoot = accessoryRoot;
 
-  // Custom hanya untuk karakter sendiri
   if (name === username) {
     applyCustomization(character);
+  } else {
+    attachEquipment(character);
   }
 
-  // LABEL NAMA
+  // Label nama tanpa kotak hitam
   const labelCanvas = document.createElement("canvas");
   labelCanvas.width = 512;
   labelCanvas.height = 128;
 
   const ctx = labelCanvas.getContext("2d");
-
-  ctx.fillStyle = "rgba(0,0,0,0.65)";
-
-  if (ctx.roundRect) {
-    ctx.beginPath();
-    ctx.roundRect(15, 15, 482, 98, 25);
-    ctx.fill();
-  } else {
-    ctx.fillRect(15, 15, 482, 98);
-  }
-
   ctx.font = "bold 48px Arial";
   ctx.textAlign = "center";
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = "rgba(0,0,0,0.8)";
+  ctx.strokeText(name, 256, 78);
   ctx.fillStyle = "#ffffff";
   ctx.fillText(name, 256, 78);
 
-  const texture = new THREE.CanvasTexture(labelCanvas);
-
+  const labelTexture = new THREE.CanvasTexture(labelCanvas);
   const label = new THREE.Sprite(
-    new THREE.SpriteMaterial({
-      map: texture,
-      transparent: true
-    })
+    new THREE.SpriteMaterial({ map: labelTexture, transparent: true })
   );
 
   label.position.y = 4;
   label.scale.set(3.5, 0.9, 1);
   character.add(label);
 
+  character.userData.nameLabel = label;
+
   return character;
+}
+
+// ========================================
+// BOT AI
+// ========================================
+
+function createBot(index) {
+  const bot = createChibi("BOT " + (index + 1));
+
+  const angle = Math.random() * Math.PI * 2;
+  const distance = 15 + Math.random() * 25;
+
+  bot.position.set(
+    Math.cos(angle) * distance,
+    0,
+    Math.sin(angle) * distance
+  );
+
+  bot.userData.isBot = true;
+  bot.userData.botHealth = 100 + index * 15;
+  bot.userData.botMaxHealth = bot.userData.botHealth;
+  bot.userData.botDamage = 8 + index * 2;
+  bot.userData.botSpeed = 3.5 + index * 0.25;
+  bot.userData.botAttackCooldown = Math.random();
+  bot.userData.botRespawnDelay = 0;
+  bot.userData.botIndex = index;
+  bot.userData.isDead = false;
+
+  scene.add(bot);
+  bots.push(bot);
+}
+
+function createBots() {
+  for (let i = 0; i < BOT_LIMIT; i++) createBot(i);
+}
+
+function botAttack(bot) {
+  if (bot.userData.botAttackCooldown > 0 || bot.userData.isDead) return;
+
+  bot.userData.botAttackCooldown = 1.4;
+
+  const distance = bot.position.distanceTo(player.position);
+
+  if (distance < 2.2) {
+    const damage = bot.userData.botDamage;
+    const finalDamage = isDefending && hasShield ? damage * 0.2 : damage;
+
+    playerHealth = Math.max(0, playerHealth - finalDamage);
+    updateHUD();
+
+    if (playerHealth <= 0) {
+      playerHealth = 0;
+      isPaused = true;
+      alert("Kamu kalah! Coba lagi.");
+      playerHealth = playerMaxHealth;
+      player.position.set(0, 0, 0);
+      updateHUD();
+      isPaused = false;
+      clock.start();
+    }
+  }
+}
+
+function updateBots(delta) {
+  for (const bot of bots) {
+    if (bot.userData.isDead) {
+      bot.userData.botRespawnDelay -= delta;
+
+      if (bot.userData.botRespawnDelay <= 0) {
+        bot.userData.isDead = false;
+        bot.userData.botHealth = bot.userData.botMaxHealth;
+        bot.visible = true;
+
+        const angle = Math.random() * Math.PI * 2;
+        bot.position.set(Math.cos(angle) * 35, 0, Math.sin(angle) * 35);
+      }
+
+      continue;
+    }
+
+    bot.userData.botAttackCooldown -= delta;
+
+    const distance = bot.position.distanceTo(player.position);
+
+    if (distance > 1.8) {
+      const direction = new THREE.Vector3()
+        .subVectors(player.position, bot.position);
+
+      direction.y = 0;
+      direction.normalize();
+
+      bot.position.addScaledVector(direction, bot.userData.botSpeed * delta);
+
+      bot.rotation.y = Math.atan2(direction.x, direction.z);
+
+      const t = clock.elapsedTime * 10;
+      bot.userData.leftLeg.rotation.x = Math.sin(t) * 0.5;
+      bot.userData.rightLeg.rotation.x = Math.sin(t + Math.PI) * 0.5;
+    } else {
+      botAttack(bot);
+    }
+  }
+}
+
+function damageNearbyBot() {
+  let target = null;
+  let closest = 3.5;
+
+  for (const bot of bots) {
+    if (bot.userData.isDead) continue;
+
+    const distance = player.position.distanceTo(bot.position);
+
+    if (distance < closest) {
+      closest = distance;
+      target = bot;
+    }
+  }
+
+  if (!target) return;
+
+  const damage = equippedWeapon === "sickle" ? 45 : equippedWeapon === "bow" ? 30 : 35;
+
+  target.userData.botHealth -= damage;
+
+  if (target.userData.botHealth <= 0) {
+    target.userData.isDead = true;
+    target.userData.botRespawnDelay = 3;
+    target.visible = false;
+
+    kills++;
+    coins += 25;
+    gainExperience(30);
+
+    // BOT berikutnya menjadi semakin kuat
+    for (const bot of bots) {
+      if (!bot.userData.isDead) {
+        bot.userData.botMaxHealth += 5;
+        bot.userData.botDamage += 1;
+        bot.userData.botSpeed += 0.08;
+      }
+    }
+
+    saveProgress();
+    updateHUD();
+    addChatMessage("SYSTEM", "BOT dikalahkan! +25 koin", true);
+  }
+}
+
+// ========================================
+// CHAT DAN CHAT BUBBLE
+// ========================================
+
+function createChat() {
+  const input = document.getElementById("chatInput");
+  const send = document.getElementById("chatSend");
+
+  if (!input || !send) return;
+
+  const sendChat = () => {
+    const message = input.value.trim();
+    if (!message) return;
+
+    addChatMessage(username, message, true);
+
+    if (multiplayer && typeof multiplayer.sendChat === "function") {
+      multiplayer.sendChat(message);
+    }
+
+    input.value = "";
+  };
+
+  send.onclick = sendChat;
+
+  input.onkeydown = e => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      sendChat();
+    }
+  };
+}
+
+function addChatMessage(name, message, own = false) {
+  const box = document.getElementById("chatMessages");
+  if (!box) return;
+
+  const line = document.createElement("div");
+  line.className = "chibi-chat-line";
+  line.textContent = name + ": " + message;
+  line.style.color = own ? "#8de2ff" : "#ffffff";
+  box.appendChild(line);
+
+  while (box.children.length > 20) box.removeChild(box.firstChild);
+  box.scrollTop = box.scrollHeight;
+
+  const target = name === username
+    ? player
+    : bots.find(bot => bot.userData.isBot && bot.userData.botIndex === -1);
+
+  if (target) createChatBubble(target, message);
+}
+
+function createChatBubble(character, message) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 128;
+
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "rgba(255,255,255,0.95)";
+  ctx.beginPath();
+  ctx.roundRect(10, 10, 492, 95, 20);
+  ctx.fill();
+
+  ctx.fillStyle = "#17283d";
+  ctx.font = "bold 28px Arial";
+  ctx.textAlign = "center";
+
+  let text = message;
+  if (text.length > 32) text = text.slice(0, 29) + "...";
+  ctx.fillText(text, 256, 68);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: texture, transparent: true })
+  );
+
+  sprite.position.y = 4.8;
+  sprite.scale.set(3.2, 0.8, 1);
+  character.add(sprite);
+
+  chatBubbles.push({ sprite, character, time: 3 });
+}
+
+function updateChatBubbles(delta) {
+  for (let i = chatBubbles.length - 1; i >= 0; i--) {
+    const bubble = chatBubbles[i];
+    bubble.time -= delta;
+
+    if (bubble.time <= 0) {
+      bubble.character.remove(bubble.sprite);
+      bubble.sprite.material.map.dispose();
+      bubble.sprite.material.dispose();
+      chatBubbles.splice(i, 1);
+    }
+  }
 }
 
 // ========================================
@@ -1313,7 +1679,6 @@ function createControls() {
   const attackButton = document.getElementById("attackButton");
   const cameraButton = document.getElementById("cameraButton");
 
-  // INPUT GABUNGAN JOYSTICK + KEYBOARD
   const keys = {};
 
   function refreshMovementInput() {
@@ -1329,7 +1694,6 @@ function createControls() {
     moveY = Math.abs(joystickY) > 0.05 ? joystickY : keyboardY;
   }
 
-  // JOYSTICK
   const knob = document.createElement("div");
 
   knob.style.cssText = `
@@ -1345,7 +1709,13 @@ function createControls() {
   `;
 
   joystick.style.touchAction = "none";
-  joystick.appendChild(knob);
+
+  if (!joystick.querySelector(".joystick-knob")) {
+    knob.className = "joystick-knob";
+    joystick.appendChild(knob);
+  }
+
+  const joystickKnob = joystick.querySelector(".joystick-knob");
 
   let joyPointer = null;
 
@@ -1362,14 +1732,12 @@ function createControls() {
 
   joystick.addEventListener("pointermove", e => {
     if (e.pointerId !== joyPointer) return;
-
     e.preventDefault();
     updateJoystick(e);
   });
 
   function updateJoystick(e) {
     const rect = joystick.getBoundingClientRect();
-
     const centerX = rect.width / 2;
     const centerY = rect.height / 2;
 
@@ -1387,7 +1755,7 @@ function createControls() {
     joystickX = dx / max;
     joystickY = dy / max;
 
-    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
     refreshMovementInput();
   }
 
@@ -1397,23 +1765,13 @@ function createControls() {
     joyPointer = null;
     joystickX = 0;
     joystickY = 0;
-
-    knob.style.transform = "translate(0px,0px)";
+    joystickKnob.style.transform = "translate(0px,0px)";
     refreshMovementInput();
   }
 
   joystick.addEventListener("pointerup", resetJoystick);
   joystick.addEventListener("pointercancel", resetJoystick);
 
-  joystick.addEventListener("lostpointercapture", () => {
-    joyPointer = null;
-    joystickX = 0;
-    joystickY = 0;
-    knob.style.transform = "translate(0px,0px)";
-    refreshMovementInput();
-  });
-
-  // KAMERA GESER LAYAR
   let lookPointer = null;
   let lastX = 0;
   let lastY = 0;
@@ -1422,7 +1780,6 @@ function createControls() {
 
   renderer.domElement.addEventListener("pointerdown", e => {
     if (lookPointer !== null) return;
-
     lookPointer = e.pointerId;
     lastX = e.clientX;
     lastY = e.clientY;
@@ -1431,40 +1788,27 @@ function createControls() {
   renderer.domElement.addEventListener("pointermove", e => {
     if (e.pointerId !== lookPointer) return;
 
-    const dx = e.clientX - lastX;
-    const dy = e.clientY - lastY;
+    cameraYaw -= (e.clientX - lastX) * 0.005;
+    cameraPitch -= (e.clientY - lastY) * 0.004;
 
-    cameraYaw -= dx * 0.005;
-    cameraPitch -= dy * 0.004;
-
-    cameraPitch = THREE.MathUtils.clamp(
-      cameraPitch,
-      -0.15,
-      1.1
-    );
+    cameraPitch = THREE.MathUtils.clamp(cameraPitch, -0.15, 1.1);
 
     lastX = e.clientX;
     lastY = e.clientY;
   });
 
-  function stopLook(e) {
-    if (e.pointerId === lookPointer) {
-      lookPointer = null;
-    }
-  }
+  const stopLook = e => {
+    if (e.pointerId === lookPointer) lookPointer = null;
+  };
 
   renderer.domElement.addEventListener("pointerup", stopLook);
   renderer.domElement.addEventListener("pointercancel", stopLook);
 
-  // KEYBOARD
   window.addEventListener("keydown", e => {
     const key = e.key.toLowerCase();
     keys[key] = true;
 
-    if (
-      ["arrowup", "arrowdown", "arrowleft", "arrowright", " "]
-        .includes(key)
-    ) {
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
       e.preventDefault();
     }
 
@@ -1475,17 +1819,16 @@ function createControls() {
       isJumping = true;
     }
 
-    if (key === "f") {
-      attackTime = 0.35;
-    }
+    if (key === "f") performAttack();
+    if (key === "g" && hasShield) isDefending = true;
   });
 
   window.addEventListener("keyup", e => {
     keys[e.key.toLowerCase()] = false;
+    if (e.key.toLowerCase() === "g") isDefending = false;
     refreshMovementInput();
   });
 
-  // LOMPAT + DOUBLE TAP SALTO
   jumpButton.style.touchAction = "none";
 
   jumpButton.onpointerdown = e => {
@@ -1516,16 +1859,14 @@ function createControls() {
     }
   };
 
-  // SERANG
   attackButton.style.touchAction = "none";
 
   attackButton.onpointerdown = e => {
     e.preventDefault();
     e.stopPropagation();
-    attackTime = 0.35;
+    performAttack();
   };
 
-  // GANTI KAMERA
   cameraButton.style.touchAction = "none";
 
   cameraButton.onpointerdown = e => {
@@ -1533,6 +1874,15 @@ function createControls() {
     e.stopPropagation();
     cameraYaw += Math.PI;
   };
+}
+
+function performAttack() {
+  if (attackCooldown > 0 || isDefending) return;
+
+  attackTime = 0.35;
+  attackCooldown = equippedWeapon === "bow" ? 0.8 : 0.55;
+
+  damageNearbyBot();
 }
 
 // ========================================
@@ -1567,24 +1917,12 @@ function updateCamera() {
 function updateGame(delta) {
   if (!player) return;
 
-  const moving =
-    Math.abs(moveX) > 0.05 ||
-    Math.abs(moveY) > 0.05;
+  const moving = Math.abs(moveX) > 0.05 || Math.abs(moveY) > 0.05;
 
-  const direction = new THREE.Vector3(moveX, 0, moveY);
-  direction.normalize();
+  const direction = new THREE.Vector3(moveX, 0, moveY).normalize();
 
-  const forward = new THREE.Vector3(
-    -Math.sin(cameraYaw),
-    0,
-    -Math.cos(cameraYaw)
-  );
-
-  const right = new THREE.Vector3(
-    Math.cos(cameraYaw),
-    0,
-    -Math.sin(cameraYaw)
-  );
+  const forward = new THREE.Vector3(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
+  const right = new THREE.Vector3(Math.cos(cameraYaw), 0, -Math.sin(cameraYaw));
 
   const movement = new THREE.Vector3();
 
@@ -1593,21 +1931,13 @@ function updateGame(delta) {
 
   if (movement.length() > 0) {
     movement.normalize();
-
-    player.position.addScaledVector(
-      movement,
-      world.speed * delta
-    );
+    player.position.addScaledVector(movement, world.speed * delta);
 
     if (moveY <= 0) {
-      player.rotation.y = Math.atan2(
-        movement.x,
-        movement.z
-      );
+      player.rotation.y = Math.atan2(movement.x, movement.z);
     }
   }
 
-  // ANIMASI BERJALAN
   const t = clock.elapsedTime * 12;
 
   const leftArm = player.userData.leftArm;
@@ -1618,37 +1948,48 @@ function updateGame(delta) {
   if (moving) {
     leftLeg.rotation.x = Math.sin(t) * 0.7;
     rightLeg.rotation.x = Math.sin(t + Math.PI) * 0.7;
-
     leftArm.rotation.x = Math.sin(t + Math.PI) * 0.55;
     rightArm.rotation.x = Math.sin(t) * 0.55;
   } else {
     leftLeg.rotation.x = 0;
     rightLeg.rotation.x = 0;
-    leftArm.rotation.x = 0;
-    rightArm.rotation.x = 0;
+
+    if (!isDefending && attackTime <= 0) {
+      leftArm.rotation.x = 0;
+      rightArm.rotation.x = 0;
+    }
   }
 
-  // LOMPAT DAN GRAVITASI
+  if (isDefending && hasShield) {
+    leftArm.rotation.x = -1.15;
+    leftArm.rotation.z = 0.35;
+  } else {
+    leftArm.rotation.z = 0;
+  }
+
+  if (attackTime > 0) {
+    attackTime -= delta;
+    rightArm.rotation.x = -1.5;
+  }
+
+  attackCooldown = Math.max(0, attackCooldown - delta);
+
   if (isJumping) {
     player.position.y += velocityY * delta;
     velocityY -= 20 * delta;
 
     if (isSalto) {
       saltoProgress += delta / saltoDuration;
-
-      const bodyPivot = player.userData.bodyPivot;
-
-      bodyPivot.rotation.x =
+      player.userData.bodyPivot.rotation.x =
         Math.PI * 2 * Math.min(saltoProgress, 1);
 
       if (saltoProgress >= 1) {
         isSalto = false;
         saltoProgress = 0;
-        bodyPivot.rotation.x = 0;
+        player.userData.bodyPivot.rotation.x = 0;
       }
     }
 
-    // MENDARAT
     if (player.position.y <= 0) {
       player.position.y = 0;
       velocityY = 0;
@@ -1660,19 +2001,12 @@ function updateGame(delta) {
     }
   }
 
-  // ANIMASI SERANG
-  if (attackTime > 0) {
-    attackTime -= delta;
-    rightArm.rotation.x = -1.5;
-  }
+  updateBots(delta);
+  updateChatBubbles(delta);
 
-  // AWAN BERGERAK
   for (const cloud of clouds) {
     cloud.position.x += delta * 1.2;
-
-    if (cloud.position.x > 300) {
-      cloud.position.x = -300;
-    }
+    if (cloud.position.x > 300) cloud.position.x = -300;
   }
 
   updateCamera();
@@ -1717,7 +2051,6 @@ function resizeGame() {
 
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
-
   renderer.setSize(width, height);
 }
 
