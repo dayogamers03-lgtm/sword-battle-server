@@ -1,8 +1,8 @@
-
-/* ========================================
+ 
+/* =========================================
    CHIBI KINGDOM PVP
-   STYLE UTAMA - MOBILE FIX
-======================================== */
+   MOBILE GAME STYLE
+========================================= */
 
 * {
   box-sizing: border-box;
@@ -16,15 +16,16 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  font-family: Arial, sans-serif;
-  background: #101827;
+  font-family: Arial, Helvetica, sans-serif;
+  background: #17152b;
   color: white;
   touch-action: manipulation;
+  user-select: none;
 }
 
 button,
 input {
-  font-family: inherit;
+  font: inherit;
 }
 
 button {
@@ -32,14 +33,17 @@ button {
   cursor: pointer;
   color: white;
   font-weight: bold;
-  background: linear-gradient(135deg, #2879d8, #174a9a);
-  border-radius: 10px;
+  border-radius: 12px;
   padding: 12px 18px;
+  background: linear-gradient(135deg, #7655ed, #5133b7);
+  box-shadow: 0 4px 0 #30206f;
+  transition: transform 0.12s, filter 0.12s;
 }
 
 button:active {
-  transform: scale(0.96);
-  filter: brightness(1.2);
+  transform: translateY(3px) scale(0.97);
+  box-shadow: 0 1px 0 #30206f;
+  filter: brightness(1.15);
 }
 
 button:disabled {
@@ -48,48 +52,36 @@ button:disabled {
 }
 
 input {
-  border: 1px solid #52647c;
-  border-radius: 9px;
-  padding: 12px;
-  background: #18283d;
-  color: white;
+  min-width: 0;
+  border: 2px solid #51447e;
+  border-radius: 12px;
+  padding: 13px;
   outline: none;
+  background: #211d3c;
+  color: white;
+  user-select: text;
+}
+
+input:focus {
+  border-color: #a18aff;
 }
 
 input::placeholder {
-  color: #a9b7c9;
+  color: #aaa3c5;
 }
 
 [hidden] {
   display: none !important;
 }
 
-/* ========================================
-   LOADING
-======================================== */
+/* =========================================
+   GENERAL SCREEN
+========================================= */
 
-#loadingScreen {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 15px;
-  background: #101827;
-  text-align: center;
-}
-
-#loadingScreen h1 {
-  color: #62b8ff;
-}
-
-/* ========================================
-   USERNAME
-======================================== */
-
-#usernameScreen {
+#loadingScreen,
+#usernameScreen,
+#menuScreen,
+#featureScreen {
   position: fixed;
   inset: 0;
   z-index: 100;
@@ -97,136 +89,128 @@ input::placeholder {
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 18px;
-  padding: 25px;
-  background:
-    radial-gradient(circle at top, #315b89, transparent 55%),
-    #101827;
-}
-
-#usernameScreen h1 {
-  text-align: center;
-  color: #70c5ff;
-  font-size: 30px;
-  text-shadow: 0 3px 12px #0008;
-}
-
-#usernameInput {
-  width: min(300px, 90%);
-  text-align: center;
-}
-
-#startButton {
-  width: min(300px, 90%);
-  padding: 15px;
-}
-
-/* ========================================
-   MENU UTAMA
-======================================== */
-
-#menuScreen {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 13px;
-  padding: 20px;
+  gap: 16px;
+  padding: 24px;
   overflow-y: auto;
-  background:
-    radial-gradient(circle at 50% 15%, #376d9f, transparent 55%),
-    linear-gradient(145deg, #101827, #1d3653);
-}
-
-#menuScreen h1 {
-  font-size: clamp(25px, 7vw, 40px);
   text-align: center;
-  color: #75caff;
-  margin-bottom: 22px;
-  text-shadow: 0 4px 12px #0009;
+  background:
+    radial-gradient(circle at 50% 20%, #49377e 0%, transparent 45%),
+    linear-gradient(145deg, #17152b, #25204a 55%, #121126);
 }
 
-#menuScreen button {
-  width: min(290px, 90%);
-  min-height: 47px;
+#loadingScreen h1,
+#usernameScreen h1,
+#menuScreen h1,
+#featureScreen h1 {
+  color: #ffe58a;
+  font-size: clamp(25px, 7vw, 42px);
+  font-weight: 1000;
+  text-shadow: 0 4px 0 #69419b, 0 7px 15px #0008;
+  letter-spacing: 1px;
+}
+
+#loadingScreen p,
+#usernameScreen p,
+#menuScreen p {
+  color: #d5c9ff;
   font-size: 14px;
 }
 
-/* ========================================
+#loadingScreen {
+  z-index: 200;
+}
+
+#usernameInput {
+  width: min(100%, 320px);
+  text-align: center;
+}
+
+#startButton,
+#playButton {
+  width: min(100%, 320px);
+  min-height: 52px;
+  background: linear-gradient(135deg, #ffbd45, #f07825);
+  box-shadow: 0 5px 0 #98471c;
+  color: #321c12;
+}
+
+#menuScreen > button {
+  width: min(100%, 320px);
+  min-height: 47px;
+}
+
+#menuScreen > button:nth-of-type(2) {
+  background: linear-gradient(135deg, #31c8e9, #2879d7);
+  box-shadow: 0 4px 0 #174d91;
+}
+
+#menuScreen > button:nth-of-type(3) {
+  background: linear-gradient(135deg, #44d99b, #159c76);
+  box-shadow: 0 4px 0 #08694f;
+}
+
+#menuScreen > button:nth-of-type(4) {
+  background: linear-gradient(135deg, #ffb64b, #e87927);
+  box-shadow: 0 4px 0 #91461b;
+}
+
+#menuScreen > button:nth-of-type(5) {
+  background: linear-gradient(135deg, #e77cdd, #a54bc5);
+  box-shadow: 0 4px 0 #652b82;
+}
+
+/* =========================================
    FEATURE SCREEN
-======================================== */
+========================================= */
 
 #featureScreen {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 16px;
-  padding-bottom: max(16px, env(safe-area-inset-bottom));
-  overflow: hidden;
-  background: linear-gradient(145deg, #101827, #1d3653);
+  justify-content: flex-start;
+  padding-top: max(28px, env(safe-area-inset-top));
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
 }
 
 #featureTitle {
-  width: 100%;
-  text-align: center;
-  color: #78caff;
-  font-size: 23px;
-  padding: 10px 0 15px;
   flex-shrink: 0;
+  font-size: 28px;
 }
 
 #featureContent {
-  width: 100%;
-  max-width: 700px;
-  flex: 1;
+  width: min(100%, 650px);
   min-height: 0;
+  flex: 1;
   overflow-y: auto;
-  overflow-x: hidden;
-  padding: 10px;
-  border-radius: 14px;
-  background: #18283d;
-  border: 1px solid #344d6b;
-  scrollbar-width: thin;
+  padding: 12px;
+  border: 1px solid #7160a9;
+  border-radius: 18px;
+  background: #211d3ce8;
+  text-align: left;
 }
 
-#featureContent h2,
-#featureContent h3 {
-  margin: 12px 0;
-  color: #8bcfff;
+#featureContent button {
+  margin: 5px;
 }
 
-#featureContent p {
-  margin: 10px 0;
-  line-height: 1.5;
-  color: #d3dfed;
-}
-
-#featureContent > button {
-  margin: 8px 0;
+#featureContent input {
+  max-width: 100%;
 }
 
 #featureBackButton {
   flex-shrink: 0;
-  width: min(300px, 100%);
-  margin-top: 12px;
+  width: min(100%, 320px);
+  background: linear-gradient(135deg, #59627c, #343c58);
+  box-shadow: 0 4px 0 #20263b;
 }
 
-/* ========================================
+/* =========================================
    GAME SCREEN
-======================================== */
+========================================= */
 
 #gameScreen {
   position: fixed;
   inset: 0;
   z-index: 10;
   overflow: hidden;
-  background: #83c9ff;
+  background: #91c9ed;
 }
 
 #gameCanvas {
@@ -235,529 +219,426 @@ input::placeholder {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  z-index: 1;
-  background: #83c9ff;
+  touch-action: none;
 }
 
 #gameCanvas canvas {
   display: block;
-  width: 100% !important;
-  height: 100% !important;
+  width: 100%;
+  height: 100%;
+  outline: none;
   touch-action: none;
 }
 
-/* ========================================
-   INFO PEMAIN
-======================================== */
+/* =========================================
+   PLAYER INFO
+========================================= */
 
 #playerInfo {
   position: absolute;
-  top: 12px;
-  left: 12px;
   z-index: 20;
+  top: max(12px, env(safe-area-inset-top));
+  left: 12px;
+  max-width: 55%;
+  pointer-events: none;
   color: white;
-  text-shadow: 0 2px 5px #000;
+  font-size: 13px;
+  font-weight: bold;
+  text-shadow: 0 2px 4px #000;
+}
+
+#chibiGameInfo {
+  position: absolute;
+  z-index: 20;
+  top: max(12px, env(safe-area-inset-top));
+  right: 12px;
+  max-width: 55%;
+  padding: 9px 12px;
+  border: 1px solid #ffffff50;
+  border-radius: 12px;
+  background: #211b43cc;
+  color: #fff2a8;
+  font-size: 12px;
+  font-weight: bold;
+  line-height: 1.6;
+  text-align: right;
   pointer-events: none;
 }
 
-/* ========================================
-   TOMBOL PAUSE
-======================================== */
+/* =========================================
+   TOP BUTTONS
+========================================= */
 
 #gameTopButtons {
   position: absolute;
-  top: max(10px, env(safe-area-inset-top));
-  right: 10px;
-  z-index: 50;
+  z-index: 40;
+  top: max(12px, env(safe-area-inset-top));
+  right: 12px;
+  display: flex;
+  gap: 8px;
 }
 
 #pauseButton {
-  min-width: 85px;
-  min-height: 38px;
-  padding: 8px 12px;
+  min-width: 78px;
+  padding: 10px 13px;
+  border: 1px solid #ffffff70;
+  background: #211b43dd;
+  box-shadow: 0 3px 0 #100d25;
   font-size: 12px;
-  background: #15283ddd;
-  border: 1px solid #ffffff66;
-  border-radius: 10px;
 }
 
-/* ========================================
-   PANEL HP DAN KOIN
-======================================== */
-
-#chibiGameInfo {
-  position: absolute !important;
-  top: max(58px, calc(env(safe-area-inset-top) + 48px)) !important;
-  right: 10px !important;
-  left: auto !important;
-  bottom: auto !important;
-  z-index: 35 !important;
-
-  width: 135px !important;
-  min-width: 0 !important;
-  max-width: 42vw !important;
-
-  padding: 7px 9px !important;
-  border-radius: 11px !important;
-
-  background: rgba(20, 37, 56, 0.88) !important;
-  border: 1px solid rgba(255,255,255,0.3) !important;
-
-  color: white !important;
-  font-size: 12px !important;
-  line-height: 1.35 !important;
-
-  text-shadow: 0 1px 3px #000 !important;
-  pointer-events: none !important;
-  overflow: hidden !important;
-}
-
-#chibiGameInfo > div {
-  max-width: 100% !important;
-  font-size: 12px !important;
-  line-height: 1.3 !important;
-}
-
-/* ========================================
+/* =========================================
    PAUSE MENU
-======================================== */
+========================================= */
 
 #pauseMenu {
   position: absolute;
-  inset: 0;
   z-index: 100;
+  inset: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 15px;
-  background: #000a;
-  backdrop-filter: blur(5px);
+  gap: 16px;
+  padding: 25px;
+  background: #100d25d9;
+  backdrop-filter: blur(8px);
 }
 
 #pauseMenu h2 {
-  margin-bottom: 12px;
-  font-size: 28px;
+  color: #ffe58a;
+  font-size: 30px;
+  text-shadow: 0 3px 0 #67439c;
 }
 
 #pauseMenu button {
-  width: 190px;
-  min-height: 45px;
+  width: min(100%, 280px);
+  min-height: 48px;
 }
 
-/* ========================================
-   CHAT - UKURAN KOMPAK
-======================================== */
+/* =========================================
+   CHAT
+========================================= */
 
 #chatPanel {
-  position: absolute !important;
-  top: max(58px, calc(env(safe-area-inset-top) + 48px)) !important;
-  left: 9px !important;
-  right: auto !important;
-  bottom: auto !important;
-
-  z-index: 45 !important;
-
-  width: 185px !important;
-  max-width: 48vw !important;
-  height: auto !important;
-  max-height: 150px !important;
-
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 5px !important;
-
-  padding: 6px !important;
-  border-radius: 12px !important;
-
-  background: rgba(25, 43, 64, 0.78) !important;
-  border: 1px solid rgba(255,255,255,0.28) !important;
-
-  box-shadow: 0 3px 12px #0004 !important;
-  pointer-events: auto !important;
-  overflow: hidden !important;
+  position: absolute;
+  z-index: 35;
+  top: 65px;
+  left: 10px;
+  display: flex;
+  flex-direction: column;
+  width: min(230px, 58vw);
+  max-height: 30vh;
+  padding: 7px;
+  border: 1px solid #ffffff45;
+  border-radius: 12px;
+  background: #19152dcc;
+  backdrop-filter: blur(5px);
 }
 
 #chatMessages {
-  width: 100% !important;
-  height: 34px !important;
-  min-height: 25px !important;
-  max-height: 45px !important;
-
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
-
-  padding: 5px !important;
-  border-radius: 7px !important;
-
-  background: rgba(0,0,0,0.38) !important;
-  color: white !important;
-
-  font-size: 10px !important;
-  line-height: 1.3 !important;
-  overflow-wrap: anywhere !important;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 0;
+  max-height: 100px;
+  overflow-y: auto;
+  padding: 3px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  color: white;
 }
 
-.chibi-chat-line {
-  margin-bottom: 3px;
-  font-size: 10px;
+#chatMessages > * {
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: #51447caa;
+}
+
+#chatInputArea {
+  display: flex;
+  gap: 5px;
+  margin-top: 6px;
 }
 
 #chatInput {
-  display: block !important;
-  width: 100% !important;
-  min-width: 0 !important;
-  height: 34px !important;
-  min-height: 34px !important;
-
-  padding: 6px 9px !important;
-  border-radius: 7px !important;
-
-  background: #18283d !important;
-  color: white !important;
-  font-size: 11px !important;
+  width: 0;
+  flex: 1;
+  padding: 8px;
+  border-width: 1px;
+  border-radius: 8px;
+  font-size: 11px;
 }
 
 #chatSend {
-  display: block !important;
-  width: 100% !important;
-  height: 30px !important;
-  min-height: 30px !important;
-
-  padding: 5px !important;
-  border-radius: 7px !important;
-
-  font-size: 10px !important;
+  flex-shrink: 0;
+  padding: 7px 9px;
+  border-radius: 8px;
+  font-size: 10px;
 }
 
-/* ========================================
-   KONTROL MOBILE
-======================================== */
+/* =========================================
+   MOBILE CONTROLS
+========================================= */
 
 #mobileControls {
   position: absolute;
+  z-index: 30;
   inset: 0;
-  z-index: 40;
   pointer-events: none;
 }
 
 #joystick {
   position: absolute;
-  left: max(18px, env(safe-area-inset-left));
+  left: max(22px, env(safe-area-inset-left));
   bottom: max(25px, env(safe-area-inset-bottom));
-
-  width: 110px;
-  height: 110px;
-
+  width: 112px;
+  height: 112px;
+  border: 2px solid #ffffff80;
   border-radius: 50%;
-  border: 3px solid #ffffff99;
-  background: #172b4380;
-  box-shadow: 0 4px 14px #0005;
-
+  background: #211b43a0;
+  box-shadow: inset 0 0 15px #0005, 0 3px 12px #0005;
   pointer-events: auto;
   touch-action: none;
 }
 
-#joystick::after {
-  display: none;
-}
-
-#jumpButton,
-#attackButton,
-#cameraButton {
+#joystickKnob {
   position: absolute;
-  pointer-events: auto;
-  touch-action: none;
-
-  border-radius: 50%;
-  border: 2px solid #ffffffaa;
-  box-shadow: 0 4px 12px #0007;
-
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  padding: 0;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-#jumpButton {
-  width: 75px;
-  height: 75px;
-
-  right: max(22px, env(safe-area-inset-right));
-  bottom: max(30px, env(safe-area-inset-bottom));
-
-  background: #2389e9dd;
-  font-size: 12px;
-}
-
-#attackButton {
-  width: 82px;
-  height: 82px;
-
-  right: 105px;
-  bottom: max(105px, calc(env(safe-area-inset-bottom) + 75px));
-
-  background: #d94343dd;
-  font-size: 12px;
-}
-
-#cameraButton {
+  top: 50%;
+  left: 50%;
   width: 48px;
   height: 48px;
-
-  right: max(22px, env(safe-area-inset-right));
-  bottom: max(120px, calc(env(safe-area-inset-bottom) + 105px));
-
-  background: #343f54dd;
-  font-size: 10px;
-}
-
-/* ========================================
-   TOMBOL TANGKIS
-======================================== */
-
-#defendButton {
-  position: absolute !important;
-  z-index: 42 !important;
-
-  right: 110px !important;
-  bottom: max(25px, env(safe-area-inset-bottom)) !important;
-
-  width: 65px !important;
-  height: 65px !important;
-
-  padding: 0 !important;
-  border-radius: 50% !important;
-
-  background: #249b75 !important;
-  border: 2px solid #ffffffaa !important;
-
-  font-size: 10px !important;
-  pointer-events: auto !important;
-  touch-action: none !important;
-}
-
-/* ========================================
-   CUSTOM KARAKTER
-======================================== */
-
-.custom-layout {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-  padding-bottom: 20px;
-}
-
-.custom-preview {
-  position: relative;
-  width: 100%;
-  height: 280px;
-  min-height: 240px;
-  overflow: hidden;
-  border: 2px solid #52769b;
-  border-radius: 15px;
-  background: #263e59;
-}
-
-#customPreviewCanvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-  touch-action: none;
-}
-
-.custom-preview-label {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 10px;
-  text-align: center;
-  font-size: 12px;
-  font-weight: bold;
-  letter-spacing: 2px;
-  background: #071525bb;
+  border: 2px solid #ffffffaa;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #bda9ff, #7054d8);
+  box-shadow: 0 3px 8px #0008;
+  transform: translate(-50%, -50%);
   pointer-events: none;
 }
 
-.custom-section {
-  width: 100%;
-  padding: 14px;
+#actionButtons {
+  position: absolute;
+  right: max(15px, env(safe-area-inset-right));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: repeat(2, 70px);
+  gap: 9px;
+  pointer-events: auto;
+}
+
+#actionButtons button {
+  width: 70px;
+  height: 55px;
+  padding: 5px;
+  border: 2px solid #ffffff75;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #6551b7, #37276f);
+  box-shadow: 0 4px 0 #211442;
+  font-size: 10px;
+  touch-action: none;
+}
+
+#attackButton {
+  background: linear-gradient(145deg, #ff795e, #c52d4b);
+  box-shadow: 0 4px 0 #771b36;
+}
+
+#defendButton {
+  background: linear-gradient(145deg, #43c9ed, #2675bd);
+  box-shadow: 0 4px 0 #164879;
+}
+
+#jumpButton {
+  background: linear-gradient(145deg, #f8d45a, #e58a2b);
+  box-shadow: 0 4px 0 #95521b;
+  color: #38220c;
+}
+
+#cameraButton {
+  background: linear-gradient(145deg, #50d6a3, #168e78);
+  box-shadow: 0 4px 0 #095d50;
+}
+
+/* =========================================
+   CUSTOM CHARACTER
+========================================= */
+
+#featureContent canvas {
+  max-width: 100%;
   border-radius: 12px;
-  background: #223a55;
-  border: 1px solid #3b5877;
 }
 
-.custom-section h3 {
-  color: #8bcfff;
-  font-size: 15px;
-  margin-bottom: 12px;
+#featureContent h2,
+#featureContent h3 {
+  margin: 12px 0;
+  color: #ffe58a;
 }
 
-.custom-options {
+#featureContent p {
+  margin: 7px 0;
+  color: #ddd5f5;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+#featureContent .option-grid,
+#featureContent .options-grid,
+#featureContent .color-options {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
   gap: 8px;
-  width: 100%;
-  margin-top: 8px;
+  margin: 10px 0;
 }
 
-.custom-option {
-  min-width: 0;
-  min-height: 43px;
-  padding: 9px 6px;
+#featureContent .option-grid button,
+#featureContent .options-grid button {
+  min-height: 42px;
+  margin: 0;
+  padding: 8px;
   font-size: 11px;
-  line-height: 1.3;
-  border: 2px solid transparent;
-  background: #344c69;
-  overflow-wrap: anywhere;
 }
 
-.custom-option.selected {
-  border-color: #65d5ff;
-  background: linear-gradient(135deg, #167bd1, #15509a);
-  box-shadow: 0 0 10px #36baff55;
-}
-
-.custom-colors {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.custom-color-item {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 10px;
-  border-radius: 9px;
-  background: #172c43;
-  color: white;
-  font-size: 12px;
-}
-
-.custom-color-item input[type="color"] {
-  display: block;
-  width: 100%;
-  height: 42px;
+#featureContent input[type="color"] {
+  width: 48px;
+  height: 40px;
   padding: 3px;
-  border: 1px solid #71869d;
-  border-radius: 7px;
-  background: #263e59;
-  cursor: pointer;
+  border-radius: 8px;
 }
 
-.custom-actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
+/* =========================================
+   SCROLLBAR
+========================================= */
 
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
-
-  width: 100%;
-  padding: 10px 0;
-  background: #18283d;
+#featureContent::-webkit-scrollbar,
+#chatMessages::-webkit-scrollbar {
+  width: 5px;
 }
 
-.custom-actions button {
-  min-width: 0;
-  min-height: 44px;
-  padding: 8px 4px;
-  font-size: 11px;
+#featureContent::-webkit-scrollbar-thumb,
+#chatMessages::-webkit-scrollbar-thumb {
+  border-radius: 10px;
+  background: #8c78d5;
 }
 
-#resetCustomButton {
-  background: #596579;
-}
+/* =========================================
+   TABLET / DESKTOP
+========================================= */
 
-#cancelCustomButton {
-  background: #a13d49;
-}
-
-#saveCustomButton {
-  background: linear-gradient(135deg, #12a66a, #087447);
-}
-
-/* ========================================
-   RESPONSIVE TABLET
-======================================== */
-
-@media (min-width: 600px) {
-  #featureContent {
-    padding: 18px;
-  }
-
-  .custom-preview {
-    height: 340px;
-  }
-
-  .custom-options {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .custom-colors {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
+@media (min-width: 700px) {
   #chatPanel {
-    width: 220px !important;
-    max-width: 30vw !important;
-  }
-}
-
-/* ========================================
-   RESPONSIVE HP KECIL
-======================================== */
-
-@media (max-width: 380px) {
-  #chatPanel {
-    width: 165px !important;
-    max-width: 46vw !important;
+    width: 280px;
+    max-height: 32vh;
   }
 
-  #chibiGameInfo {
-    width: 120px !important;
-    font-size: 11px !important;
+  #chatMessages {
+    max-height: 140px;
+    font-size: 12px;
   }
 
   #joystick {
+    width: 130px;
+    height: 130px;
+  }
+
+  #joystickKnob {
+    width: 55px;
+    height: 55px;
+  }
+
+  #actionButtons {
+    grid-template-columns: repeat(2, 85px);
+    gap: 12px;
+  }
+
+  #actionButtons button {
+    width: 85px;
+    height: 65px;
+    font-size: 12px;
+  }
+}
+
+/* =========================================
+   SMALL MOBILE
+========================================= */
+
+@media (max-width: 380px) {
+  #joystick {
     width: 95px;
     height: 95px;
-    left: 14px;
   }
 
-  #jumpButton {
-    width: 65px;
-    height: 65px;
-    right: 15px;
+  #joystickKnob {
+    width: 42px;
+    height: 42px;
   }
 
-  #attackButton {
-    width: 72px;
-    height: 72px;
-    right: 85px;
+  #actionButtons {
+    grid-template-columns: repeat(2, 62px);
+    gap: 7px;
   }
 
-  #cameraButton {
-    right: 15px;
+  #actionButtons button {
+    width: 62px;
+    height: 49px;
+    font-size: 9px;
   }
 
-  #defendButton {
-    right: 90px !important;
-    width: 58px !important;
-    height: 58px !important;
+  #chatPanel {
+    width: 190px;
   }
 
-  .custom-actions button {
+  #chibiGameInfo {
     font-size: 10px;
+    padding: 7px;
+  }
+}
+
+/* =========================================
+   LANDSCAPE MOBILE
+========================================= */
+
+@media (max-height: 450px) and (orientation: landscape) {
+  #joystick {
+    width: 85px;
+    height: 85px;
+    bottom: 12px;
+  }
+
+  #joystickKnob {
+    width: 38px;
+    height: 38px;
+  }
+
+  #actionButtons {
+    bottom: 10px;
+    grid-template-columns: repeat(2, 62px);
+    gap: 5px;
+  }
+
+  #actionButtons button {
+    width: 62px;
+    height: 42px;
+    font-size: 9px;
+  }
+
+  #chatPanel {
+    top: 55px;
+    max-height: 25vh;
+  }
+
+  #chatMessages {
+    max-height: 55px;
+  }
+}
+
+/* =========================================
+   SAFE AREA
+========================================= */
+
+@supports (padding: env(safe-area-inset-bottom)) {
+  #menuScreen,
+  #usernameScreen {
+    padding-top: max(24px, env(safe-area-inset-top));
+    padding-bottom: max(24px, env(safe-area-inset-bottom));
   }
 }
