@@ -1,4 +1,4 @@
-   import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
+    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 import { sb } from "./config.js";
 import { MultiplayerClient } from "./multiplayer.js";
 
@@ -2342,27 +2342,16 @@ function updateGame(delta) {
 
 if (movement.length() > 0) {
   movement.normalize();
+  player.position.addScaledVector(movement, world.speed * delta);
 
-  player.position.addScaledVector(
-    movement,
-    world.speed * delta
-  );
+  const targetRotation = Math.atan2(movement.x, movement.z);
 
-  // Saat maju atau bergerak menyamping, karakter menghadap arah gerakan.
-  // Saat mundur, karakter tidak berputar.
-  if (moveY <= 0) {
-    const targetRotation = Math.atan2(
-      movement.x,
-      movement.z
-    );
+  let difference = targetRotation - player.rotation.y;
 
-    let difference = targetRotation - player.rotation.y;
+  while (difference > Math.PI) difference -= Math.PI * 2;
+  while (difference < -Math.PI) difference += Math.PI * 2;
 
-    while (difference > Math.PI) difference -= Math.PI * 2;
-    while (difference < -Math.PI) difference += Math.PI * 2;
-
-    player.rotation.y += difference * Math.min(delta * 7, 1);
-  }
+  player.rotation.y += difference * Math.min(delta * 7, 1);
 }
   const t = clock.elapsedTime * 12;
 
