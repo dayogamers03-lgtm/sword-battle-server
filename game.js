@@ -1,4 +1,4 @@
- import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
+  import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 import { sb } from "./config.js";
 import { MultiplayerClient } from "./multiplayer.js";
 
@@ -382,18 +382,32 @@ function attachEquipment(character) {
     right.remove(character.userData.shieldObject);
   }
 
+  // Buat senjata
   const weapon = createWeapon(equippedWeapon);
-  weapon.position.set(0, -0.65, 0.15);
-  weapon.rotation.x = -0.15;
-  left.add(weapon);
 
+  // Posisikan gagang tepat di telapak tangan kiri
+  if (equippedWeapon === "sword") {
+    weapon.position.set(0, -0.37, 0.23);
+    weapon.rotation.set(-0.15, 0, -0.12);
+  } else if (equippedWeapon === "sickle") {
+    weapon.position.set(0, -0.53, 0.23);
+    weapon.rotation.set(-0.12, 0, -0.15);
+  } else if (equippedWeapon === "bow") {
+    weapon.position.set(0, -0.53, 0.23);
+    weapon.rotation.set(0, 0, -0.12);
+  }
+
+  left.add(weapon);
   character.userData.weaponObject = weapon;
 
+  // Shield tetap di tangan kanan
   if (hasShield) {
     const shield = createShield();
-    shield.position.set(0, -0.58, 0.22);
-    right.add(shield);
 
+    shield.position.set(0, -0.53, 0.23);
+    shield.rotation.set(0, 0, 0);
+
+    right.add(shield);
     character.userData.shieldObject = shield;
   } else {
     character.userData.shieldObject = null;
