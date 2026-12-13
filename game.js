@@ -1,4 +1,4 @@
-  import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
+    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 import { sb } from "./config.js";
 import { MultiplayerClient } from "./multiplayer.js";
 
@@ -1511,7 +1511,7 @@ function createGround() {
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(world.size, world.size, 100, 100),
     new THREE.MeshStandardMaterial({
-      color: 0x4f9b45,
+      color: 0x898b88,
       roughness: 1
     })
   );
@@ -1560,36 +1560,66 @@ function createClouds() {
   }
 }
 
+
 function createTrees() {
-  for (let i = 0; i < 90; i++) {
+  const trunkMaterial = new THREE.MeshStandardMaterial({
+    color: 0x65401f,
+    roughness: 1
+  });
+
+  const leafMaterials = [
+    new THREE.MeshStandardMaterial({ color: 0x075b32, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ color: 0x08713a, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ color: 0x064a2b, roughness: 1 })
+  ];
+
+  // Pohon mengelilingi arena
+  for (let i = 0; i < 36; i++) {
     const tree = new THREE.Group();
 
+    const height = 4 + Math.random() * 2;
+    const scale = 0.8 + Math.random() * 0.5;
+
+    // Batang pohon
     const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.35, 0.5, 4, 8),
-      new THREE.MeshStandardMaterial({ color: 0x79502c })
+      new THREE.CylinderGeometry(0.25, 0.35, height * 0.55, 8),
+      trunkMaterial
     );
 
-    trunk.position.y = 2;
-
-    const leaves = new THREE.Mesh(
-      new THREE.SphereGeometry(2.5, 10, 10),
-      new THREE.MeshStandardMaterial({ color: 0x247c39 })
-    );
-
-    leaves.position.y = 5;
+    trunk.position.y = height * 0.275;
     trunk.castShadow = true;
-    leaves.castShadow = true;
+    tree.add(trunk);
 
-    tree.add(trunk, leaves);
+    // Daun berbentuk pinus
+    const layers = 3;
+
+    for (let j = 0; j < layers; j++) {
+      const coneHeight = height * 0.55;
+      const radius = 1.5 - j * 0.28;
+
+      const leaves = new THREE.Mesh(
+        new THREE.ConeGeometry(radius, coneHeight, 8),
+        leafMaterials[Math.floor(Math.random() * leafMaterials.length)]
+      );
+
+      leaves.position.y = height * 0.45 + j * height * 0.18;
+      leaves.castShadow = true;
+      leaves.receiveShadow = true;
+
+      tree.add(leaves);
+    }
+
+    // Posisi pohon di luar arena
+    const angle = (i / 36) * Math.PI * 2;
+    const distance = 105 + Math.random() * 40;
 
     tree.position.set(
-      Math.random() * 400 - 200,
+      Math.cos(angle) * distance,
       0,
-      Math.random() * 400 - 200
+      Math.sin(angle) * distance
     );
 
-    if (tree.position.length() < 18) continue;
-
+    tree.scale.setScalar(scale);
     scene.add(tree);
   }
 }
