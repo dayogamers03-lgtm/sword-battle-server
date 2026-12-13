@@ -1,4 +1,4 @@
-    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
+   import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 import { sb } from "./config.js";
 import { MultiplayerClient } from "./multiplayer.js";
 
@@ -2035,10 +2035,222 @@ function createControls() {
   const jumpButton = document.getElementById("jumpButton");
   const attackButton = document.getElementById("attackButton");
   const cameraButton = document.getElementById("cameraButton");
+  const defendButton = document.getElementById("defendButton");
+
+  let joyPointer = null;
+  let cameraPointer = null;
+
+  let lastX = 0;
+  let lastY = 0;
 
   const keys = {};
 
-  function refreshMovementInput() {
+  // =================================
+  // JOYSTICK
+  // =================================
+
+  if (joystick) {
+    joystick.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+
+      joyPointer = e.pointerId;
+
+      joystick.setPointerCapture(e.pointerId);
+
+      updateJoystick(e);
+    });
+
+    joystick.addEventListener("pointermove", (e) => {
+      if (e.pointerId !== joyPointer) return;
+
+      e.preventDefault();
+      updateJoystick(e);
+    });
+
+    function updateJoystick(e) {
+      const rect = joystick.getBoundingClientRect();
+
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+
+      let x = (e.clientX - centerX) / (rect.width / 2);
+      let y = (e.clientY - centerY) / (rect.height / 2);
+
+      const length = Math.sqrt(x * x + y * y);
+
+      if (length > 1) {
+        x /= length;
+        y /= length;
+      }
+
+      moveX = x;
+      moveY = y;
+    }
+
+    function releaseJoystick(e) {
+      if (e.pointerId !== joyPointer) return;
+
+      joyPointer = null;
+      moveX = 0;
+      moveY = 0;
+    }
+
+    joystick.addEventListener("pointerup", releaseJoystick);
+    joystick.addEventListener("pointercancel", releaseJoystick);
+  }
+
+  // =================================
+  // KAMERA - GESER LAYAR KANAN
+  // =================================
+
+  if (renderer && renderer.domElement) {
+    const canvas = renderer.domElement;
+
+    canvas.addEventListener("pointerdown", (e) => {
+      if (
+        e.target.closest("#joystick") ||
+        e.target.closest("#jumpButton") ||
+        e.target.closest("#attackButton") ||
+        e.target.closest("#cameraButton") ||
+        e.target.closest("#defendButton")
+      ) {
+        return;
+      }
+
+      cameraPointer = e.pointerId;
+
+      lastX = e.clientX;
+      lastY = e.clientY;
+
+      canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (e.pointerId !== cameraPointer) return;
+
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+
+      lastX = e.clientX;
+      lastY = e.clientY;
+
+      cameraYaw -= dx * 0.005;
+
+      cameraPitch -= dy * 0.004;
+
+      cameraPitch = Math.max(
+        -0.15,
+        Math.min(1.1, cameraPitch)
+      );
+    });
+
+    function releaseCamera(e) {
+      if (e.pointerId === cameraPointer) {
+        cameraPointer = null;
+      }
+    }
+
+    canvas.addEventListener("pointerup", releaseCamera);
+    canvas.addEventListener("pointercancel", releaseCamera);
+  }
+
+  // =================================
+  // KEYBOARD
+  // =================================
+
+  window.addEventListener("keydown", (e) => {
+    keys[e.key.toLowerCase()] = true;
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keys[e.key.toLowerCase()] = false;
+  });
+
+  // =================================
+  // LOMPAT DAN SALTO
+  // =================================
+
+  let lastJumpPress = 0;
+
+  if (jumpButton) {
+    jumpButton.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+
+      const now = Date.now();
+
+      if (now - lastJumpPress < 350 && isJumping) {
+        velocityY = 11;
+      } else if (!isJumping) {
+        velocityY = 8;
+        isJumping = true;
+      }
+
+      lastJumpPress = now;
+    });
+  }
+
+  // =================================
+  // SERANG
+  // =================================
+
+  if (attackButton) {
+    attackButton.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+
+      if (typeof performAttack === "function") {
+        performAttack();
+      }
+    });
+  }
+
+  // =================================
+  // BERTAHAN
+  // =================================
+
+  if (defendButton) {
+    defendButton.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      isDefending = true;
+    });
+
+    defendButton.addEventListener("pointerup", () => {
+      isDefending = false;
+    });
+
+    defendButton.addEventListener("pointercancel", () => {
+      isDefending = false;
+    });
+  }
+
+  // =================================
+  // PUTAR KAMERA 180 DERAJAT
+  // =================================
+
+  if (cameraButton) {
+    cameraButton.addEventListener("click", () => {
+      cameraYaw += Math.PI;
+    });
+  }
+
+  // =================================
+  // UPDATE INPUT KEYBOARD
+  // =================================
+
+  const oldUpdateGame = updateGame;
+
+  // Simpan pembacaan keyboard untuk animasi game
+  window.addEventListener("blur", () => {
+    Object.keys(keys).forEach((key) => {
+      keys[key] = false;
+    });
+
+    moveX = 0;
+    moveY = 0;
+    isDefending = false;
+  });
+
+  // Baca keyboard melalui interval game
+  window.chibiGetKeyboardMovement = function () {
     const keyboardX =
       (keys["d"] || keys["arrowright"] ? 1 : 0) -
       (keys["a"] || keys["arrowleft"] ? 1 : 0);
@@ -2047,213 +2259,10 @@ function createControls() {
       (keys["s"] || keys["arrowdown"] ? 1 : 0) -
       (keys["w"] || keys["arrowup"] ? 1 : 0);
 
-    moveX = Math.abs(joystickX) > 0.05 ? joystickX : keyboardX;
-    moveY = Math.abs(joystickY) > 0.05 ? joystickY : keyboardY;
-  }
-
-  joystick.style.touchAction = "none";
-
-  let knob = joystick.querySelector(".joystick-knob");
-
-  if (!knob) {
-    knob = document.createElement("div");
-    knob.className = "joystick-knob";
-
-    knob.style.cssText = `
-      position:absolute;
-      width:45px;
-      height:45px;
-      top:50%;
-      left:50%;
-      border-radius:50%;
-      background:#ffffffbb;
-      border:2px solid white;
-      pointer-events:none;
-      transform:translate(-50%,-50%);
-    `;
-
-    joystick.appendChild(knob);
-  }
-
-  let joyPointer = null;
-
-  function updateJoystick(e) {
-    const rect = joystick.getBoundingClientRect();
-    const centerX = rect.width / 2;
-    const centerY = rect.height / 2;
-
-    let dx = e.clientX - rect.left - centerX;
-    let dy = e.clientY - rect.top - centerY;
-
-    const distance = Math.hypot(dx, dy);
-    const max = Math.max(20, rect.width * 0.32);
-
-    if (distance > max) {
-      dx = dx / distance * max;
-      dy = dy / distance * max;
-    }
-
-    joystickX = dx / max;
-    joystickY = dy / max;
-
-    knob.style.transform =
-      `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-
-    refreshMovementInput();
-  }
-
-  joystick.addEventListener("pointerdown", e => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    if (joyPointer !== null) return;
-
-    joyPointer = e.pointerId;
-    joystick.setPointerCapture(e.pointerId);
-    updateJoystick(e);
-  });
-
-  joystick.addEventListener("pointermove", e => {
-    if (e.pointerId !== joyPointer) return;
-
-    e.preventDefault();
-    updateJoystick(e);
-  });
-
-  function resetJoystick(e) {
-    if (e.pointerId !== joyPointer) return;
-
-    joyPointer = null;
-    joystickX = 0;
-    joystickY = 0;
-
-    knob.style.transform = "translate(-50%,-50%)";
-    refreshMovementInput();
-  }
-
-  joystick.addEventListener("pointerup", resetJoystick);
-  joystick.addEventListener("pointercancel", resetJoystick);
-
-  let lookPointer = null;
-  let lastX = 0;
-  let lastY = 0;
-
-  renderer.domElement.style.touchAction = "none";
-
-  renderer.domElement.addEventListener("pointerdown", e => {
-    if (lookPointer !== null) return;
-
-    lookPointer = e.pointerId;
-    lastX = e.clientX;
-    lastY = e.clientY;
-  });
-
-  renderer.domElement.addEventListener("pointermove", e => {
-    if (e.pointerId !== lookPointer) return;
-
-    cameraYaw -= (e.clientX - lastX) * 0.005;
-    cameraPitch -= (e.clientY - lastY) * 0.004;
-
-    cameraPitch = THREE.MathUtils.clamp(cameraPitch, -0.15, 1.1);
-
-    lastX = e.clientX;
-    lastY = e.clientY;
-  });
-
-  const stopLook = e => {
-    if (e.pointerId === lookPointer) {
-      lookPointer = null;
-    }
+    if (Math.abs(moveX) < 0.05) moveX = keyboardX;
+    if (Math.abs(moveY) < 0.05) moveY = keyboardY;
   };
-
-  renderer.domElement.addEventListener("pointerup", stopLook);
-  renderer.domElement.addEventListener("pointercancel", stopLook);
-
-  window.addEventListener("keydown", e => {
-    const key = e.key.toLowerCase();
-    keys[key] = true;
-
-    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
-      e.preventDefault();
-    }
-
-    refreshMovementInput();
-
-    if (key === " " && !isJumping) {
-      velocityY = 8;
-      isJumping = true;
-    }
-
-    if (key === "f") {
-      performAttack();
-    }
-
-    if (key === "g" && hasShield) {
-      isDefending = true;
-      updateDefendButton();
-    }
-  });
-
-  window.addEventListener("keyup", e => {
-    keys[e.key.toLowerCase()] = false;
-
-    if (e.key.toLowerCase() === "g") {
-      isDefending = false;
-      updateDefendButton();
-    }
-
-    refreshMovementInput();
-  });
-
-  jumpButton.style.touchAction = "none";
-
-  jumpButton.onpointerdown = e => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    const now = performance.now();
-
-    if (
-      isJumping &&
-      lastJumpPress > 0 &&
-      now - lastJumpPress <= jumpDoubleTapTime &&
-      !isSalto
-    ) {
-      isSalto = true;
-      saltoProgress = 0;
-      velocityY = 14;
-      lastJumpPress = 0;
-      return;
-    }
-
-    if (!isJumping) {
-      velocityY = 8;
-      isJumping = true;
-      lastJumpPress = now;
-      isSalto = false;
-      saltoProgress = 0;
-    }
-  };
-
-  attackButton.style.touchAction = "none";
-
-  attackButton.onpointerdown = e => {
-    e.preventDefault();
-    e.stopPropagation();
-    performAttack();
-  };
-
-  cameraButton.style.touchAction = "none";
-
-  cameraButton.onpointerdown = e => {
-    e.preventDefault();
-    e.stopPropagation();
-    cameraYaw += Math.PI;
-  };
-
-  setupDefendButton();
 }
-
 // ========================================
 // PVP ATTACK
 // ========================================
@@ -2280,28 +2289,18 @@ function updateCamera() {
   if (!player || !camera) return;
 
   const distance = 8;
-
-  const targetYaw = player.rotation.y + Math.PI;
-
-  let difference = targetYaw - cameraFollowYaw;
-
-  while (difference > Math.PI) difference -= Math.PI * 2;
-  while (difference < -Math.PI) difference += Math.PI * 2;
-
-  cameraFollowYaw += difference * 0.12;
-
-  const horizontal = Math.cos(cameraPitch) * distance;
-
   const target = new THREE.Vector3(
     player.position.x,
     player.position.y + 2.1,
     player.position.z
   );
 
+  const horizontal = Math.cos(cameraPitch) * distance;
+
   camera.position.set(
-    target.x + Math.sin(cameraFollowYaw) * horizontal,
+    target.x + Math.sin(cameraYaw) * horizontal,
     target.y + Math.sin(cameraPitch) * distance,
-    target.z + Math.cos(cameraFollowYaw) * horizontal
+    target.z + Math.cos(cameraYaw) * horizontal
   );
 
   camera.lookAt(target);
@@ -2311,18 +2310,11 @@ function updateCamera() {
 // ========================================
 
 function updateGame(delta) {
-  if (!player) return;
+  if (!player || isPaused) return;
 
-  const moving =
-    Math.abs(moveX) > 0.05 ||
-    Math.abs(moveY) > 0.05;
+  delta = Math.min(delta, 0.05);
 
-  const direction = new THREE.Vector3(
-    moveX,
-    0,
-    moveY
-  ).normalize();
-
+  // ARAH KAMERA
   const forward = new THREE.Vector3(
     -Math.sin(cameraYaw),
     0,
@@ -2335,23 +2327,61 @@ function updateGame(delta) {
     -Math.sin(cameraYaw)
   );
 
+  // ARAH GERAKAN
   const movement = new THREE.Vector3();
 
-  movement.addScaledVector(right, direction.x);
-  movement.addScaledVector(forward, -direction.z);
+  movement.addScaledVector(right, moveX);
+  movement.addScaledVector(forward, -moveY);
 
-if (movement.length() > 0) {
-  movement.normalize();
-  player.position.addScaledVector(movement, world.speed * delta);
+  if (movement.lengthSq() > 0.01) {
+    movement.normalize();
 
-  const targetRotation = Math.atan2(movement.x, movement.z);
+    // GERAKKAN KARAKTER
+    player.position.addScaledVector(
+      movement,
+      world.speed * delta
+    );
 
-  let difference = targetRotation - player.rotation.y;
+    // PUTAR KARAKTER SECARA HALUS
+    const targetRotation = Math.atan2(
+      movement.x,
+      movement.z
+    );
 
-  while (difference > Math.PI) difference -= Math.PI * 2;
-  while (difference < -Math.PI) difference += Math.PI * 2;
+    let difference = targetRotation - player.rotation.y;
 
-  player.rotation.y += difference * Math.min(delta * 7, 1);
+    while (difference > Math.PI) {
+      difference -= Math.PI * 2;
+    }
+
+    while (difference < -Math.PI) {
+      difference += Math.PI * 2;
+    }
+
+    player.rotation.y +=
+      difference * Math.min(delta * 9, 1);
+  }
+
+  // GRAVITASI DAN LOMPAT
+  if (isJumping) {
+    player.position.y += velocityY * delta;
+    velocityY -= 20 * delta;
+
+    if (player.position.y <= 0) {
+      player.position.y = 0;
+      velocityY = 0;
+      isJumping = false;
+    }
+  }
+
+  // WAKTU SERANG
+  if (typeof attackTime !== "undefined" && attackTime > 0) {
+    attackTime -= delta;
+    if (attackTime < 0) attackTime = 0;
+  }
+
+  // PERBARUI KAMERA
+  updateCamera();
 }
   const t = clock.elapsedTime * 12;
 
