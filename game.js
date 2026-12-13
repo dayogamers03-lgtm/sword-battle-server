@@ -1,4 +1,4 @@
-    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
+   import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 import { sb } from "./config.js";
 import { MultiplayerClient } from "./multiplayer.js";
 
@@ -1511,7 +1511,7 @@ function createGround() {
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(world.size, world.size, 100, 100),
     new THREE.MeshStandardMaterial({
-      color: 0x4f9b45,
+      color: 0x245c2a,
       roughness: 1
     })
   );
