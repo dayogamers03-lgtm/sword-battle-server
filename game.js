@@ -26,6 +26,7 @@ let velocityY = 0;
 let isJumping = false;
 let attackTime = 0;
 let attackCooldown = 0;
+let attackAnimationTime = 0;
 let lastJumpPress = 0;
 let isSalto = false;
 let saltoProgress = 0;
@@ -2279,10 +2280,12 @@ function performAttack() {
   }
 
   attackTime = 0.35;
-  attackCooldown = equippedWeapon === "bow" ? 0.8 : 0.55;
+attackCooldown = equippedWeapon === "bow" ? 0.8 : 0.55;
 
-  attackNearestPlayer();
-}
+// MULAI ANIMASI SERANGAN
+attackAnimationTime = 0.35;
+
+attackNearestPlayer();
 
 // ========================================
 // CAMERA
@@ -2389,15 +2392,21 @@ function updateGame(delta) {
     if (rightArm) rightArm.rotation.x = 0;
   }
 
-  // ANIMASI SERANGAN
-  if (attackTime > 0) {
-    attackTime -= delta;
+ // ANIMASI SERANGAN
+if (attackTime > 0) {
+  attackTime -= delta;
 
-    if (rightArm) {
-      rightArm.rotation.x = -1.5;
-    }
+  const attackProgress = Math.max(
+    0,
+    Math.min(1, 1 - attackTime / 0.3)
+  );
+
+  const swing = Math.sin(attackProgress * Math.PI);
+
+  if (leftArm) {
+    leftArm.rotation.x = -1.8 * swing;
   }
-
+}
   // GRAVITASI DAN LOMPAT
   if (isJumping) {
     player.position.y += velocityY * delta;
@@ -2416,27 +2425,28 @@ function updateGame(delta) {
     }
   }
 
-  // ANIMASI SALTO
-  if (player.userData.saltoActive) {
-    player.userData.saltoProgress =
-      (player.userData.saltoProgress || 0) + delta;
+// ANIMASI SALTO KE DEPAN
+if (player.userData.saltoActive) {
+  player.userData.saltoProgress =
+    (player.userData.saltoProgress || 0) + delta;
 
-    const duration = 0.55;
+  const duration = 0.55;
 
-    const progress = Math.min(
-      player.userData.saltoProgress / duration,
-      1
-    );
+  const progress = Math.min(
+    player.userData.saltoProgress / duration,
+    1
+  );
 
-    player.rotation.x = Math.PI * 2 * progress;
+  // Putaran mengikuti sumbu lokal karakter
+  player.rotation.order = "YXZ";
+  player.rotation.x = -Math.PI * 2 * progress;
 
-    if (progress >= 1) {
-      player.rotation.x = 0;
-      player.userData.saltoActive = false;
-      player.userData.saltoProgress = 0;
-    }
+  if (progress >= 1) {
+    player.rotation.x = 0;
+    player.userData.saltoActive = false;
+    player.userData.saltoProgress = 0;
   }
-
+}
   // KAMERA
   updateCamera();
 }
