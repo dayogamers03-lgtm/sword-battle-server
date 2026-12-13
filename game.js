@@ -2330,20 +2330,26 @@ function updateGame(delta) {
   movement.addScaledVector(right, direction.x);
   movement.addScaledVector(forward, -direction.z);
 
-  if (movement.length() > 0) {
-    movement.normalize();
+if (movement.length() > 0) {
+  movement.normalize();
 
-    player.position.addScaledVector(
-      movement,
-      world.speed * delta
-    );
+  player.position.addScaledVector(
+    movement,
+    world.speed * delta
+  );
 
+  // Karakter berputar ketika maju atau bergerak ke samping.
+  // Saat mundur, karakter tetap menghadap ke depan.
+  if (moveY <= 0) {
     player.rotation.y = Math.atan2(
       movement.x,
       movement.z
     );
-  }
 
+    // Kamera selalu berada di belakang karakter.
+    cameraYaw = player.rotation.y - Math.PI;
+  }
+}
   const t = clock.elapsedTime * 12;
 
   const leftArm = player.userData.leftArm;
