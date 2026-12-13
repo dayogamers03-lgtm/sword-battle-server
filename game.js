@@ -1511,7 +1511,7 @@ function createGround() {
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(world.size, world.size, 100, 100),
     new THREE.MeshStandardMaterial({
-      color: 0x898b88,
+      color: 0x4f9b45,
       roughness: 1
     })
   );
@@ -1521,7 +1521,6 @@ function createGround() {
   ground.receiveShadow = true;
   scene.add(ground);
 }
-
 function createSun() {
   const sun = new THREE.Mesh(
     new THREE.SphereGeometry(13, 32, 32),
