@@ -20,6 +20,7 @@ let joystickY = 0;
 
 let cameraYaw = 0;
 let cameraPitch = 0.28;
+let cameraFollowYaw = 0;
 
 let velocityY = 0;
 let isJumping = false;
@@ -2279,6 +2280,16 @@ function updateCamera() {
   if (!player || !camera) return;
 
   const distance = 8;
+
+  const targetYaw = player.rotation.y + Math.PI;
+
+  let difference = targetYaw - cameraFollowYaw;
+
+  while (difference > Math.PI) difference -= Math.PI * 2;
+  while (difference < -Math.PI) difference += Math.PI * 2;
+
+  cameraFollowYaw += difference * 0.12;
+
   const horizontal = Math.cos(cameraPitch) * distance;
 
   const target = new THREE.Vector3(
@@ -2288,14 +2299,13 @@ function updateCamera() {
   );
 
   camera.position.set(
-    target.x + Math.sin(cameraYaw) * horizontal,
+    target.x + Math.sin(cameraFollowYaw) * horizontal,
     target.y + Math.sin(cameraPitch) * distance,
-    target.z + Math.cos(cameraYaw) * horizontal
+    target.z + Math.cos(cameraFollowYaw) * horizontal
   );
 
   camera.lookAt(target);
 }
-
 // ========================================
 // UPDATE GAME
 // ========================================
@@ -2338,16 +2348,20 @@ if (movement.length() > 0) {
     world.speed * delta
   );
 
-  // Karakter berputar ketika maju atau bergerak ke samping.
-  // Saat mundur, karakter tetap menghadap ke depan.
+  // Saat maju atau bergerak menyamping, karakter menghadap arah gerakan.
+  // Saat mundur, karakter tidak berputar.
   if (moveY <= 0) {
-    player.rotation.y = Math.atan2(
+    const targetRotation = Math.atan2(
       movement.x,
       movement.z
     );
 
-    // Kamera selalu berada di belakang karakter.
-    cameraYaw = player.rotation.y - Math.PI;
+    let difference = targetRotation - player.rotation.y;
+
+    while (difference > Math.PI) difference -= Math.PI * 2;
+    while (difference < -Math.PI) difference += Math.PI * 2;
+
+    player.rotation.y += difference * Math.min(delta * 7, 1);
   }
 }
   const t = clock.elapsedTime * 12;
