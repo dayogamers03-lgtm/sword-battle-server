@@ -1,4 +1,4 @@
-   import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
+    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 import { sb } from "./config.js";
 import { MultiplayerClient } from "./multiplayer.js";
 
@@ -2178,9 +2178,12 @@ function createControls() {
 
       const now = Date.now();
 
-      if (now - lastJumpPress < 350 && isJumping) {
-        velocityY = 11;
-      } else if (!isJumping) {
+    if (now - lastJumpPress < 350 && isJumping) {
+  velocityY = 11;
+
+  player.userData.saltoActive = true;
+  player.userData.saltoProgress = 0;
+} else if (!isJumping) {
         velocityY = 8;
         isJumping = true;
       }
@@ -2309,10 +2312,22 @@ function updateCamera() {
 // UPDATE GAME
 // ========================================
 
+
 function updateGame(delta) {
   if (!player || isPaused) return;
 
   delta = Math.min(delta, 0.05);
+
+  // INPUT KEYBOARD
+  if (window.chibiGetKeyboardMovement) {
+    window.chibiGetKeyboardMovement();
+  }
+
+  // AMBIL BAGIAN TUBUH
+  const leftArm = player.userData.leftArm;
+  const rightArm = player.userData.rightArm;
+  const leftLeg = player.userData.leftLeg;
+  const rightLeg = player.userData.rightLeg;
 
   // ARAH KAMERA
   const forward = new THREE.Vector3(
@@ -2327,22 +2342,23 @@ function updateGame(delta) {
     -Math.sin(cameraYaw)
   );
 
-  // ARAH GERAKAN
+  // GERAKAN KARAKTER
   const movement = new THREE.Vector3();
 
   movement.addScaledVector(right, moveX);
   movement.addScaledVector(forward, -moveY);
 
-  if (movement.lengthSq() > 0.01) {
+  const moving = movement.lengthSq() > 0.01;
+
+  if (moving) {
     movement.normalize();
 
-    // GERAKKAN KARAKTER
     player.position.addScaledVector(
       movement,
       world.speed * delta
     );
 
-    // PUTAR KARAKTER SECARA HALUS
+    // PUTAR KARAKTER
     const targetRotation = Math.atan2(
       movement.x,
       movement.z
@@ -2350,16 +2366,36 @@ function updateGame(delta) {
 
     let difference = targetRotation - player.rotation.y;
 
-    while (difference > Math.PI) {
-      difference -= Math.PI * 2;
-    }
+    while (difference > Math.PI) difference -= Math.PI * 2;
+    while (difference < -Math.PI) difference += Math.PI * 2;
 
-    while (difference < -Math.PI) {
-      difference += Math.PI * 2;
-    }
+    player.rotation.y += difference * Math.min(delta * 9, 1);
+  }
 
-    player.rotation.y +=
-      difference * Math.min(delta * 9, 1);
+  // ANIMASI JALAN
+  const t = clock.elapsedTime * 9;
+
+  if (moving && !isJumping) {
+    if (leftLeg) leftLeg.rotation.x = Math.sin(t) * 0.7;
+    if (rightLeg) rightLeg.rotation.x = Math.sin(t + Math.PI) * 0.7;
+
+    if (leftArm) leftArm.rotation.x = Math.sin(t + Math.PI) * 0.55;
+    if (rightArm) rightArm.rotation.x = Math.sin(t) * 0.55;
+  } else if (!isJumping) {
+    if (leftLeg) leftLeg.rotation.x = 0;
+    if (rightLeg) rightLeg.rotation.x = 0;
+
+    if (leftArm) leftArm.rotation.x = 0;
+    if (rightArm) rightArm.rotation.x = 0;
+  }
+
+  // ANIMASI SERANGAN
+  if (attackTime > 0) {
+    attackTime -= delta;
+
+    if (rightArm) {
+      rightArm.rotation.x = -1.5;
+    }
   }
 
   // GRAVITASI DAN LOMPAT
@@ -2371,18 +2407,40 @@ function updateGame(delta) {
       player.position.y = 0;
       velocityY = 0;
       isJumping = false;
+
+      if (player.userData.saltoActive) {
+        player.userData.saltoActive = false;
+        player.userData.saltoProgress = 0;
+        player.rotation.x = 0;
+      }
     }
   }
 
-  // WAKTU SERANG
-  if (typeof attackTime !== "undefined" && attackTime > 0) {
-    attackTime -= delta;
-    if (attackTime < 0) attackTime = 0;
+  // ANIMASI SALTO
+  if (player.userData.saltoActive) {
+    player.userData.saltoProgress =
+      (player.userData.saltoProgress || 0) + delta;
+
+    const duration = 0.55;
+
+    const progress = Math.min(
+      player.userData.saltoProgress / duration,
+      1
+    );
+
+    player.rotation.x = Math.PI * 2 * progress;
+
+    if (progress >= 1) {
+      player.rotation.x = 0;
+      player.userData.saltoActive = false;
+      player.userData.saltoProgress = 0;
+    }
   }
 
-  // PERBARUI KAMERA
+  // KAMERA
   updateCamera();
 }
+
 // ========================================
 // ANIMATION LOOP
 // ========================================
