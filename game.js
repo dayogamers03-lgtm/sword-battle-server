@@ -2175,23 +2175,26 @@ function createControls() {
 
   if (jumpButton) {
     jumpButton.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
+  e.preventDefault();
+  const now = Date.now();
 
-      const now = Date.now();
-
-    if (now - lastJumpPress < 350 && isJumping) {
-  velocityY = 11;
-
-  player.userData.saltoActive = true;
-  player.userData.saltoProgress = 0;
-} else if (!isJumping) {
-        velocityY = 8;
-        isJumping = true;
-      }
-
-      lastJumpPress = now;
-    });
+  if (!isJumping) {
+    velocityY = 9;
+    isJumping = true;
+    player.userData.saltoUsed = false;
+  } else if (
+    now - lastJumpPress < 350 &&
+    !player.userData.saltoUsed
+  ) {
+    // salto hanya 1x per lompatan
+    velocityY = 8;
+    player.userData.saltoUsed = true;
+    player.userData.saltoActive = true;
+    player.userData.saltoProgress = 0;
   }
+
+  lastJumpPress = now;
+});
 
   // =================================
   // SERANG
@@ -2295,9 +2298,14 @@ function updateCamera() {
   if (!player || !camera) return;
 
   const distance = 8;
+
+  // kamera hanya ikut 25% tinggi lompatan, dan dihaluskan
+  const wantedY = player.position.y * 0.25;
+  camY += (wantedY - camY) * 0.12;
+
   const target = new THREE.Vector3(
     player.position.x,
-    player.position.y + 2.1,
+    camY + 2.1,
     player.position.z
   );
 
@@ -2410,7 +2418,7 @@ if (attackTime > 0) {
   // GRAVITASI DAN LOMPAT
   if (isJumping) {
     player.position.y += velocityY * delta;
-    velocityY -= 20 * delta;
+    velocityY -= 28 * delta;
 
     if (player.position.y <= 0) {
       player.position.y = 0;
