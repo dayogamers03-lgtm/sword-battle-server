@@ -393,10 +393,10 @@ function attachEquipment(character) {
   // ==========================================
   if (equippedWeapon === "sword") {
     // Posisi Y disesuaikan agar pas di telapak tangan
-    weapon.position.set(0, -0.6, 0.15); 
+    weapon.position.set(0.16, -0.53, 0.1); 
     
     // Rotasi dibuat miring seperti di gambar (Low Guard)
-    weapon.rotation.set(0.2, 0, Math.PI * 0.85); 
+    weapon.rotation.set(0, 0, Math.PI * 0.2); 
     
   } else if (equippedWeapon === "sickle") {
     weapon.position.set(0, -0.53, 0.23);
