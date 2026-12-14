@@ -1,4 +1,4 @@
-     import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
+      import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 import { sb } from "./config.js";
 import { MultiplayerClient } from "./multiplayer.js";
 
@@ -23,6 +23,7 @@ let cameraPitch = 0.28;
 let cameraFollowYaw = 0;
 
 let velocityY = 0;
+let camY = 0;
 let isJumping = false;
 let attackTime = 0;
 let attackCooldown = 0;
@@ -2195,7 +2196,7 @@ function createControls() {
 
   lastJumpPress = now;
 });
-
+}
   // =================================
   // SERANG
   // =================================
@@ -2398,6 +2399,7 @@ function updateGame(delta) {
 
     if (leftArm) leftArm.rotation.x = 0;
     if (rightArm) rightArm.rotation.x = 0;
+if (attackCooldown > 0) attackCooldown -= delta;
   }
 
  // ANIMASI SERANGAN
