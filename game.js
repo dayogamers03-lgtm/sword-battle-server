@@ -1,4 +1,4 @@
-      import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
+     import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 import { sb } from "./config.js";
 import { MultiplayerClient } from "./multiplayer.js";
 
@@ -2456,7 +2456,7 @@ if (player.userData.saltoActive) {
 
   // Putaran mengikuti sumbu lokal karakter
   player.rotation.order = "YXZ";
-  player.rotation.x = -Math.PI * 2 * progress;
+  player.rotation.x = Math.PI * 2 * progress;
 
   if (progress >= 1) {
     player.rotation.x = 0;
