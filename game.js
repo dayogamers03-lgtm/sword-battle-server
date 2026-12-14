@@ -2462,7 +2462,7 @@ if (player.userData.saltoActive) {
 
   // Putaran mengikuti sumbu lokal karakter
   player.rotation.order = "YXZ";
-  player.rotation.x = -Math.PI * 2 * progress;
+  player.rotation.x = Math.PI * 2 * progress;
 
   if (progress >= 1) {
     player.rotation.x = 0;
