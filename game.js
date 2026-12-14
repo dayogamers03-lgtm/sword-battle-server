@@ -1,4 +1,4 @@
-    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
+     import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 import { sb } from "./config.js";
 import { MultiplayerClient } from "./multiplayer.js";
 
@@ -2286,7 +2286,7 @@ attackCooldown = equippedWeapon === "bow" ? 0.8 : 0.55;
 attackAnimationTime = 0.35;
 
 attackNearestPlayer();
-
+}
 // ========================================
 // CAMERA
 // ========================================
