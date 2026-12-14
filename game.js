@@ -1,4 +1,4 @@
-     import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
+      import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 import { sb } from "./config.js";
 import { MultiplayerClient } from "./multiplayer.js";
 
@@ -2404,11 +2404,13 @@ function updateGame(delta) {
 
     if (leftArm) leftArm.rotation.x = 0;
     if (rightArm) rightArm.rotation.x = 0;
-if (attackCooldown > 0) attackCooldown -= delta;
   }
 
- // ANIMASI SERANGAN
-if (attackTime > 0) {
+  // COOLDOWN SERANGAN (selalu berkurang)
+  if (attackCooldown > 0) attackCooldown -= delta;
+
+  // ANIMASI SERANGAN
+  if (attackTime > 0) {
   attackTime -= delta;
 
   const attackProgress = Math.max(
@@ -2462,6 +2464,8 @@ if (player.userData.saltoActive) {
     player.userData.saltoProgress = 0;
   }
 }
+  updateChatBubbles(delta);
+
   // KAMERA
   updateCamera();
 }
