@@ -388,10 +388,16 @@ function attachEquipment(character) {
   // Buat senjata
   const weapon = createWeapon(equippedWeapon);
 
-  // Posisikan gagang tepat di telapak tangan kiri
+  // ==========================================
+  // UBAH BAGIAN INI UNTUK POSISI LOW GUARD
+  // ==========================================
   if (equippedWeapon === "sword") {
-    weapon.position.set(0, -0.37, 0.23);
-    weapon.rotation.set(-0.15, 0, -0.12);
+    // Posisi Y disesuaikan agar pas di telapak tangan
+    weapon.position.set(0, -0.6, 0.15); 
+    
+    // Rotasi dibuat miring seperti di gambar (Low Guard)
+    weapon.rotation.set(0.2, 0, Math.PI * 0.85); 
+    
   } else if (equippedWeapon === "sickle") {
     weapon.position.set(0, -0.53, 0.23);
     weapon.rotation.set(-0.12, 0, -0.15);
@@ -2456,7 +2462,7 @@ if (player.userData.saltoActive) {
 
   // Putaran mengikuti sumbu lokal karakter
   player.rotation.order = "YXZ";
-  player.rotation.x = Math.PI * 2 * progress;
+  player.rotation.x = -Math.PI * 2 * progress;
 
   if (progress >= 1) {
     player.rotation.x = 0;
