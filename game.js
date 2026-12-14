@@ -40,7 +40,66 @@ let playerMaxHealth = 100;
 const jumpDoubleTapTime = 350;
 const saltoDuration = 0.55;
 const clock = new THREE.Clock();
+const ATTACK_DURATION = 0.45;
+const slashEffects = [];
 
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+
+const POSE_WINDUP = { arm: -2.6, armZ: -0.4, twist: 0.5, lean: -0.15, lunge: -0.15 };
+const POSE_SLASH  = { arm: -0.3, armZ: 0.5, twist: -0.7, lean: 0.35, lunge: 0.45 };
+
+function mixPose(a, b, k) {
+  return {
+    arm: lerp(a.arm, b.arm, k),
+    armZ: lerp(a.armZ, b.armZ, k),
+    twist: lerp(a.twist, b.twist, k),
+    lean: lerp(a.lean, b.lean, k),
+    lunge: lerp(a.lunge, b.lunge, k)
+  };
+}
+
+function spawnSlashEffect() {
+  if (!player) return;
+
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0xbfe9ff,
+    transparent: true,
+    opacity: 0.9,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+
+  const arc = new THREE.Mesh(
+    new THREE.RingGeometry(1.2, 1.75, 24, 1, -0.35, 2.3),
+    mat
+  );
+
+  arc.rotation.y = -Math.PI / 2;
+  arc.position.set(-0.3, 1.8, 0);
+  player.add(arc);
+
+  slashEffects.push({ mesh: arc, time: 0 });
+}
+
+function updateSlashEffects(delta) {
+  for (let i = slashEffects.length - 1; i >= 0; i--) {
+    const fx = slashEffects[i];
+    fx.time += delta;
+
+    const k = fx.time / 0.25;
+    fx.mesh.material.opacity = Math.max(0, 0.9 * (1 - k));
+    fx.mesh.scale.setScalar(1 + k * 0.25);
+
+    if (k >= 1) {
+      player.remove(fx.mesh);
+      fx.mesh.geometry.dispose();
+      fx.mesh.material.dispose();
+      slashEffects.splice(i, 1);
+    }
+  }
+}
 const world = {
   size: 1000,
   speed: 12
@@ -2291,13 +2350,13 @@ function performAttack() {
     return;
   }
 
-  attackTime = 0.35;
+    attackTime = ATTACK_DURATION;
 attackCooldown = equippedWeapon === "bow" ? 0.8 : 0.55;
 
 // MULAI ANIMASI SERANGAN
 attackAnimationTime = 0.35;
 
-attackNearestPlayer();
+  setTimeout(attackNearestPlayer, 140);
 }
 // ========================================
 // CAMERA
@@ -2412,21 +2471,63 @@ function updateGame(delta) {
   // COOLDOWN SERANGAN (selalu berkurang)
   if (attackCooldown > 0) attackCooldown -= delta;
 
-  // ANIMASI SERANGAN
+  // ANIMASI SERANGAN (TEBASAN)
+  const pivot = player.userData.bodyPivot;
+
   if (attackTime > 0) {
-  attackTime -= delta;
+    attackTime -= delta;
+    player.userData.attackPose = true;
 
-  const attackProgress = Math.max(
-    0,
-    Math.min(1, 1 - attackTime / 0.3)
-  );
+    const p = Math.min(1, Math.max(0, 1 - attackTime / ATTACK_DURATION));
 
-  const swing = Math.sin(attackProgress * Math.PI);
+    const rest = {
+      arm: isJumping ? 0 : leftArm.rotation.x,
+      armZ: 0, twist: 0, lean: 0, lunge: 0
+    };
 
-  if (leftArm) {
-    leftArm.rotation.x = -1.8 * swing;
+    let pose;
+    if (p < 0.3) {
+      pose = mixPose(rest, POSE_WINDUP, easeOut(p / 0.3));
+    } else if (p < 0.6) {
+      pose = mixPose(POSE_WINDUP, POSE_SLASH, easeOut((p - 0.3) / 0.3));
+    } else {
+      pose = mixPose(POSE_SLASH, rest, easeOut((p - 0.6) / 0.4));
+    }
+
+    if (p >= 0.3 && !player.userData.slashFired) {
+      player.userData.slashFired = true;
+      spawnSlashEffect();
+    }
+
+    if (leftArm) {
+      leftArm.rotation.x = pose.arm;
+      leftArm.rotation.z = pose.armZ;
+    }
+
+    if (pivot) {
+      pivot.rotation.y = pose.twist;
+      pivot.rotation.x = pose.lean;
+      pivot.position.z = pose.lunge;
+    }
+
+    const swordNow = player.userData.weaponObject;
+    if (swordNow && equippedWeapon === "sword") {
+      swordNow.rotation.x = Math.PI / 2;
+    }
+  } else if (player.userData.attackPose) {
+    player.userData.attackPose = false;
+    player.userData.slashFired = false;
+
+    if (leftArm) {
+      leftArm.rotation.z = 0;
+      if (isJumping) leftArm.rotation.x = 0;
+    }
+
+    if (pivot) {
+      pivot.rotation.set(0, 0, 0);
+      pivot.position.z = 0;
+    }
   }
-}  
 
 // PEDANG TETAP LURUS KE DEPAN SAAT JALAN
   const sw = player.userData.weaponObject;
@@ -2472,7 +2573,7 @@ if (player.userData.saltoActive) {
     player.userData.saltoActive = false;
     player.userData.saltoProgress = 0;
   }
-}
+}  updateSlashEffects(delta);
   updateChatBubbles(delta);
 
   // KAMERA
