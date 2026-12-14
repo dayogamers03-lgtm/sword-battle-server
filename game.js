@@ -1,4 +1,4 @@
-      import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
+     import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 import { sb } from "./config.js";
 import { MultiplayerClient } from "./multiplayer.js";
 
@@ -2038,7 +2038,13 @@ function createControls() {
   const attackButton = document.getElementById("attackButton");
   const cameraButton = document.getElementById("cameraButton");
   const defendButton = document.getElementById("defendButton");
-
+[joystick, jumpButton, attackButton, cameraButton, defendButton].forEach(el => {
+  if (!el) return;
+  el.style.touchAction = "none";
+  el.style.userSelect = "none";
+  el.style.webkitUserSelect = "none";
+  el.addEventListener("contextmenu", e => e.preventDefault());
+});
   let joyPointer = null;
   let cameraPointer = null;
 
@@ -2099,6 +2105,7 @@ function createControls() {
 
     joystick.addEventListener("pointerup", releaseJoystick);
     joystick.addEventListener("pointercancel", releaseJoystick);
+joystick.addEventListener("lostpointercapture", releaseJoystick);
   }
 
   // =================================
@@ -2201,15 +2208,13 @@ function createControls() {
   // SERANG
   // =================================
 
-  if (attackButton) {
-    attackButton.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-
-      if (typeof performAttack === "function") {
-        performAttack();
-      }
-    });
-  }
+ if (attackButton) {
+  attackButton.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    performAttack();
+  });
+}
 
   // =================================
   // BERTAHAN
