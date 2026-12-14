@@ -391,13 +391,10 @@ function attachEquipment(character) {
   // ==========================================
   // UBAH BAGIAN INI UNTUK POSISI LOW GUARD
   // ==========================================
+  // Posisikan gagang tepat di telapak tangan kiri
   if (equippedWeapon === "sword") {
-    // Posisi Y disesuaikan agar pas di telapak tangan
-    weapon.position.set(0.16, -0.53, 0.1); 
-    
-    // Rotasi dibuat miring seperti di gambar (Low Guard)
-    weapon.rotation.set(0, 0, Math.PI * 0.2); 
-    
+    weapon.position.set(0, -0.53, 0.16);
+    weapon.rotation.set(Math.PI / 2, 0, 0);
   } else if (equippedWeapon === "sickle") {
     weapon.position.set(0, -0.53, 0.23);
     weapon.rotation.set(-0.12, 0, -0.15);
@@ -2429,7 +2426,13 @@ function updateGame(delta) {
   if (leftArm) {
     leftArm.rotation.x = -1.8 * swing;
   }
-}
+}  
+
+// PEDANG TETAP LURUS KE DEPAN SAAT JALAN
+  const sw = player.userData.weaponObject;
+  if (sw && equippedWeapon === "sword" && attackTime <= 0 && leftArm) {
+    sw.rotation.x = Math.PI / 2 - leftArm.rotation.x;
+  }
   // GRAVITASI DAN LOMPAT
   if (isJumping) {
     player.position.y += velocityY * delta;
