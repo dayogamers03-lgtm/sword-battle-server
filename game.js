@@ -566,28 +566,45 @@ function addAccessory(character, type, model, color) {
   };
 
   if (type === "armor") {
-    add(new THREE.BoxGeometry(0.98, 0.9, 0.22), 0, -0.12, 0.37);
-    add(new THREE.BoxGeometry(0.98, 0.9, 0.18), 0, -0.12, -0.36);
+  // Cangkang badan: kapsul sedikit lebih besar dari badan
+  add(new THREE.CapsuleGeometry(0.53, 0.55, 6, 16), 0, -0.15, 0);
 
-    for (const side of [-1, 1]) {
-      add(new THREE.BoxGeometry(0.18, 0.8, 0.65), side * 0.47, -0.12, 0);
-      add(new THREE.SphereGeometry(0.29, 12, 12), side * 0.55, 0.25, 0, 1, 0.85, 1);
-    }
+  // Ikat pinggang
+  const belt = add(new THREE.TorusGeometry(0.53, 0.07, 8, 20), 0, -0.5, 0);
+  belt.rotation.x = Math.PI / 2;
 
-    if (model === "gold") {
-      add(new THREE.BoxGeometry(0.18, 0.65, 0.06), 0, -0.1, 0.5);
-      add(new THREE.SphereGeometry(0.15, 12, 12), 0, 0.2, 0.51);
-    }
-
-    if (model === "knight") {
-      add(new THREE.ConeGeometry(0.18, 0.45, 4), 0, 0.4, 0.48);
-    }
-
-    if (model === "iron") {
-      add(new THREE.BoxGeometry(0.18, 0.7, 0.06), 0, -0.1, 0.5);
-    }
+  // Pelindung bahu bulat
+  for (const side of [-1, 1]) {
+    add(new THREE.SphereGeometry(0.27, 14, 12), side * 0.6, 0.38, 0, 1, 0.8, 1);
   }
 
+  if (model === "iron") {
+    // Garis tengah dada
+    add(new THREE.CapsuleGeometry(0.06, 0.5, 4, 8), 0, 0.0, 0.52);
+  }
+
+  if (model === "gold") {
+    // Kerah leher
+    const collar = add(new THREE.TorusGeometry(0.4, 0.08, 8, 20), 0, 0.55, 0);
+    collar.rotation.x = Math.PI / 2;
+
+    // Permata dada
+    add(new THREE.SphereGeometry(0.14, 12, 12), 0, 0.15, 0.52, 1, 1, 0.5);
+  }
+
+  if (model === "knight") {
+    // Pelindung bahu lebih besar
+    for (const side of [-1, 1]) {
+      add(new THREE.SphereGeometry(0.34, 14, 12), side * 0.62, 0.42, 0, 1, 0.75, 1);
+    }
+
+    // Rok armor mengikuti pinggang
+    add(new THREE.CylinderGeometry(0.55, 0.65, 0.3, 16, 1, true), 0, -0.72, 0);
+
+    // Punggung dada
+    add(new THREE.SphereGeometry(0.3, 12, 12), 0, 0.1, 0.4, 1, 1.4, 0.45);
+  }
+}
   if (type === "backpack") {
     if (model === "small") {
       add(new THREE.BoxGeometry(0.55, 0.6, 0.35), 0, 0.05, -0.57);
