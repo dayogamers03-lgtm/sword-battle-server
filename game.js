@@ -1,4 +1,4 @@
-     import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 import { sb } from "./config.js";
 import { MultiplayerClient } from "./multiplayer.js";
 
@@ -43,6 +43,12 @@ const clock = new THREE.Clock();
 const ATTACK_DURATION = 0.45;
 const slashEffects = [];
 
+let attackSeq = 0;
+let invulnerableUntil = 0;
+const lastHitFrom = new Map();
+const floatTexts = [];
+const PLAYER_RADIUS = 0.6;
+
 const lerp = (a, b, t) => a + (b - a) * t;
 const easeOut = t => 1 - Math.pow(1 - t, 3);
 
@@ -59,8 +65,8 @@ function mixPose(a, b, k) {
   };
 }
 
-function spawnSlashEffect() {
-  if (!player) return;
+function spawnSlashEffect(character = player) {
+  if (!character) return;
 
   const mat = new THREE.MeshBasicMaterial({
     color: 0xbfe9ff,
@@ -78,9 +84,9 @@ function spawnSlashEffect() {
 
   arc.rotation.y = -Math.PI / 2;
   arc.position.set(-0.3, 1.8, 0);
-  player.add(arc);
+  character.add(arc);
 
-  slashEffects.push({ mesh: arc, time: 0 });
+  slashEffects.push({ mesh: arc, time: 0, owner: character });
 }
 
 function updateSlashEffects(delta) {
@@ -93,7 +99,7 @@ function updateSlashEffects(delta) {
     fx.mesh.scale.setScalar(1 + k * 0.25);
 
     if (k >= 1) {
-      player.remove(fx.mesh);
+      fx.owner.remove(fx.mesh);
       fx.mesh.geometry.dispose();
       fx.mesh.material.dispose();
       slashEffects.splice(i, 1);
@@ -427,37 +433,43 @@ function createShield() {
   return shield;
 }
 
+function disposeObject(obj) {
+  obj.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) {
+      if (Array.isArray(o.material)) o.material.forEach(m => m.dispose());
+      else o.material.dispose();
+    }
+  });
+}
+
 // KIRI = SENJATA, KANAN = PERISAI
-function attachEquipment(character) {
-  if (!character?.userData?.rightArm || !character?.userData?.leftArm) {
-    return;
-  }
+function attachEquipment(character, weaponType = equippedWeapon, withShield = hasShield) {
+  if (!character?.userData?.rightArm || !character?.userData?.leftArm) return;
 
   const right = character.userData.rightArm;
   const left = character.userData.leftArm;
 
   if (character.userData.weaponObject) {
     left.remove(character.userData.weaponObject);
+    disposeObject(character.userData.weaponObject);
   }
 
   if (character.userData.shieldObject) {
     right.remove(character.userData.shieldObject);
+    disposeObject(character.userData.shieldObject);
   }
 
-  // Buat senjata
-  const weapon = createWeapon(equippedWeapon);
+  const weapon = createWeapon(weaponType);
+  character.userData.weaponType = weaponType;
 
-  // ==========================================
-  // UBAH BAGIAN INI UNTUK POSISI LOW GUARD
-  // ==========================================
-  // Posisikan gagang tepat di telapak tangan kiri
-  if (equippedWeapon === "sword") {
+  if (weaponType === "sword") {
     weapon.position.set(0, -0.53, 0.16);
     weapon.rotation.set(Math.PI / 2, 0, 0);
-  } else if (equippedWeapon === "sickle") {
+  } else if (weaponType === "sickle") {
     weapon.position.set(0, -0.53, 0.23);
     weapon.rotation.set(-0.12, 0, -0.15);
-  } else if (equippedWeapon === "bow") {
+  } else if (weaponType === "bow") {
     weapon.position.set(0, -0.53, 0.23);
     weapon.rotation.set(0, 0, -0.12);
   }
@@ -465,13 +477,9 @@ function attachEquipment(character) {
   left.add(weapon);
   character.userData.weaponObject = weapon;
 
-  // Shield tetap di tangan kanan
-  if (hasShield) {
+  if (withShield) {
     const shield = createShield();
-
     shield.position.set(0, -0.53, 0.23);
-    shield.rotation.set(0, 0, 0);
-
     right.add(shield);
     character.userData.shieldObject = shield;
   } else {
@@ -566,46 +574,47 @@ function addAccessory(character, type, model, color) {
   };
 
   if (type === "armor") {
-  // Cangkang badan: kapsul sedikit lebih besar dari badan
-  add(new THREE.CapsuleGeometry(0.53, 0.55, 6, 16), 0, -0.15, 0);
+    // Cangkang badan: kapsul sedikit lebih besar dari badan
+    add(new THREE.CapsuleGeometry(0.53, 0.55, 6, 16), 0, -0.15, 0);
 
-  // Ikat pinggang
-  const belt = add(new THREE.TorusGeometry(0.53, 0.07, 8, 20), 0, -0.5, 0);
-  belt.rotation.x = Math.PI / 2;
+    // Ikat pinggang
+    const belt = add(new THREE.TorusGeometry(0.53, 0.07, 8, 20), 0, -0.5, 0);
+    belt.rotation.x = Math.PI / 2;
 
-  // Pelindung bahu bulat
-  for (const side of [-1, 1]) {
-    add(new THREE.SphereGeometry(0.27, 14, 12), side * 0.6, 0.38, 0, 1, 0.8, 1);
-  }
-
-  if (model === "iron") {
-    // Garis tengah dada
-    add(new THREE.CapsuleGeometry(0.06, 0.5, 4, 8), 0, 0.0, 0.52);
-  }
-
-  if (model === "gold") {
-    // Kerah leher
-    const collar = add(new THREE.TorusGeometry(0.4, 0.08, 8, 20), 0, 0.55, 0);
-    collar.rotation.x = Math.PI / 2;
-
-    // Permata dada
-    add(new THREE.SphereGeometry(0.14, 12, 12), 0, 0.15, 0.52, 1, 1, 0.5);
-  }
-
-  if (model === "knight") {
-    // Pelindung bahu lebih besar
+    // Pelindung bahu bulat
     for (const side of [-1, 1]) {
-      add(new THREE.SphereGeometry(0.34, 14, 12), side * 0.62, 0.42, 0, 1, 0.75, 1);
+      add(new THREE.SphereGeometry(0.27, 14, 12), side * 0.6, 0.38, 0, 1, 0.8, 1);
     }
 
-    // Rok armor mengikuti pinggang
-    add(new THREE.CylinderGeometry(0.55, 0.65, 0.3, 16, 1, true), 0, -0.72, 0);
+    if (model === "iron") {
+      // Garis tengah dada
+      add(new THREE.CapsuleGeometry(0.06, 0.5, 4, 8), 0, 0.0, 0.52);
+    }
 
-    // Punggung dada
-    add(new THREE.SphereGeometry(0.3, 12, 12), 0, 0.1, 0.4, 1, 1.4, 0.45);
+    if (model === "gold") {
+      // Kerah leher
+      const collar = add(new THREE.TorusGeometry(0.4, 0.08, 8, 20), 0, 0.55, 0);
+      collar.rotation.x = Math.PI / 2;
+
+      // Permata dada
+      add(new THREE.SphereGeometry(0.14, 12, 12), 0, 0.15, 0.52, 1, 1, 0.5);
+    }
+
+    if (model === "knight") {
+      // Pelindung bahu lebih besar
+      for (const side of [-1, 1]) {
+        add(new THREE.SphereGeometry(0.34, 14, 12), side * 0.62, 0.42, 0, 1, 0.75, 1);
+      }
+
+      // Rok armor mengikuti pinggang
+      add(new THREE.CylinderGeometry(0.55, 0.65, 0.3, 16, 1, true), 0, -0.72, 0);
+
+      // Punggung dada
+      add(new THREE.SphereGeometry(0.3, 12, 12), 0, 0.1, 0.4, 1, 1.4, 0.45);
+    }
   }
-}
-   if (type === "backpack") {
+
+  if (type === "backpack") {
     const dark = new THREE.MeshStandardMaterial({
       color: new THREE.Color(color).multiplyScalar(0.65),
       roughness: 0.8
@@ -663,7 +672,8 @@ function addAccessory(character, type, model, color) {
       }
     }
   }
-    if (type === "mask") {
+
+  if (type === "mask") {
     const CY = 1.15; // pusat kepala
     const R = model === "ninja" ? 0.83 : 0.8;
 
@@ -827,7 +837,8 @@ function addAccessory(character, type, model, color) {
       }
     }
   }
-   if (type === "hat") {
+
+  if (type === "hat") {
     const dark = new THREE.MeshStandardMaterial({
       color: new THREE.Color(color).multiplyScalar(0.55),
       roughness: 0.7
@@ -939,6 +950,7 @@ function addAccessory(character, type, model, color) {
       add(new THREE.SphereGeometry(0.08, 12, 12), 0, 2.0, 0.56, 1.3, 1, 0.5, gold);
     }
   }
+
   if (type === "hairstyle") {
     const hairMaterial = new THREE.MeshStandardMaterial({
       color,
@@ -975,29 +987,25 @@ function addAccessory(character, type, model, color) {
 // CUSTOMIZATION APPLY
 // ========================================
 
+function getSkinPayload() {
+  return { ...customization, weapon: equippedWeapon, shield: hasShield };
+}
+
 function applySkinData(character, skinData) {
   if (!character || !skinData) return;
 
   const data = character.userData;
 
-  if (data.bodyMaterial) {
-    data.bodyMaterial.color.set(skinData.body || defaultCustomization.body);
-  }
-
-  if (data.armMaterial) {
-    data.armMaterial.color.set(skinData.body || defaultCustomization.body);
-  }
-
-  if (data.handMaterial) {
-    data.handMaterial.color.set(skinData.hands || defaultCustomization.hands);
-  }
-
-  if (data.legMaterial) {
-    data.legMaterial.color.set(skinData.feet || defaultCustomization.feet);
-  }
+  if (data.bodyMaterial) data.bodyMaterial.color.set(skinData.body || defaultCustomization.body);
+  if (data.armMaterial) data.armMaterial.color.set(skinData.body || defaultCustomization.body);
+  if (data.handMaterial) data.handMaterial.color.set(skinData.hands || defaultCustomization.hands);
+  if (data.legMaterial) data.legMaterial.color.set(skinData.feet || defaultCustomization.feet);
 
   if (data.accessoryRoot) {
-    data.accessoryRoot.clear();
+    for (const child of [...data.accessoryRoot.children]) {
+      data.accessoryRoot.remove(child);
+      disposeObject(child);
+    }
 
     const accessories = {
       ...defaultCustomization.accessories,
@@ -1014,7 +1022,13 @@ function applySkinData(character, skinData) {
     }
   }
 
-  attachEquipment(character);
+  const isLocal = !!data.isLocal;
+
+  attachEquipment(
+    character,
+    isLocal ? equippedWeapon : (skinData.weapon || "sword"),
+    isLocal ? hasShield : !!skinData.shield
+  );
 }
 
 function applyCustomization(character) {
@@ -1077,7 +1091,7 @@ function startCustomPreview() {
   sun.position.set(4, 8, 5);
   previewScene.add(sun);
 
-  previewCharacter = createChibi(username);
+  previewCharacter = createChibi(username, true);
   previewScene.add(previewCharacter);
 
   let dragging = false;
@@ -1285,7 +1299,7 @@ function openCustomization(content) {
     saveCustomization();
 
     if (player) applyCustomization(player);
-    if (multiplayer) multiplayer.updateSkin?.(customization);
+    if (multiplayer) multiplayer.updateSkin?.(getSkinPayload());
 
     alert("Custom karakter berhasil disimpan!");
   };
@@ -1401,6 +1415,7 @@ function openShop(content) {
       }
 
       saveProgress();
+      multiplayer?.updateSkin?.(getSkinPayload());
 
       if (player) {
         attachEquipment(player);
@@ -1674,7 +1689,7 @@ async function startGame() {
       return;
     }
 
-    multiplayer.updateSkin?.(customization);
+    multiplayer.updateSkin?.(getSkinPayload());
     addChatMessage("SYSTEM", "Berhasil masuk server!", true);
   } catch (error) {
     console.error("Multiplayer error:", error);
@@ -1763,7 +1778,7 @@ function initGame() {
   createClouds();
   createTrees();
 
-  player = createChibi(username);
+  player = createChibi(username, true);
   scene.add(player);
 
   createHUD();
@@ -1774,20 +1789,32 @@ function initGame() {
     roomId: "world-1",
 
     createRemotePlayer: data => {
-      const remote = createChibi(data.username || "Player");
-
-      if (data.skin) {
-        applySkinData(remote, data.skin);
-      }
+      const remote = createChibi(data.username || "Player", false);
 
       const remoteId = data.playerId || data.id || data.username;
       remote.userData.playerId = remoteId;
       remote.userData.characterName = data.username || "Player";
+      remote.userData.level = data.level || 1;
+      remote.userData.health = data.health ?? 100;
+
+      if (data.skin && Object.keys(data.skin).length) {
+        applySkinData(remote, data.skin);
+      }
 
       remoteCharacters.set(remoteId, remote);
       scene.add(remote);
 
       return remote;
+    },
+
+    applyRemoteCustomization: (remote, skin) => applySkinData(remote, skin),
+
+    onRemoteUpdate: (remote, delta) => animateRemote(remote, delta),
+
+    onPlayerLeave: (id, remote) => {
+      remoteCharacters.delete(id);
+      lastHitFrom.delete(id);
+      if (remote) disposeObject(remote);
     },
 
     getState: () => ({
@@ -1797,10 +1824,13 @@ function initGame() {
         z: player.position.z
       },
       rotation: player.rotation.y,
+      tilt: player.rotation.x,
       moving: Math.abs(moveX) > 0.05 || Math.abs(moveY) > 0.05,
       attacking: attackTime > 0,
+      attackSeq,
+      defending: isDefending && hasShield,
       health: playerHealth,
-      skin: customization
+      skin: getSkinPayload()
     }),
 
     onPlayersChange: players => {
@@ -1812,23 +1842,8 @@ function initGame() {
       addChatMessage(name, data.message, name === username);
     },
 
-    onPlayerHit: data => {
-      receivePvPDamage(data);
-    },
-
-    onPlayerKill: data => {
-      kills++;
-      coins += 25;
-      gainExperience(30);
-      saveProgress();
-      updateHUD();
-
-      addChatMessage(
-        "SYSTEM",
-        "Kamu mengalahkan " + (data.victimName || "pemain") + "! +25 koin",
-        true
-      );
-    },
+    onPlayerHit: data => handleHitEvent(data),
+    onPlayerKill: data => handleKillEvent(data),
 
     onConnectionChange: status => console.log("Server:", status),
     onError: error => console.error("Multiplayer:", error)
@@ -1973,7 +1988,7 @@ function createTrees() {
 // CHIBI CHARACTER
 // ========================================
 
-function createChibi(name) {
+function createChibi(name, isLocal = false) {
   const character = new THREE.Group();
 
   const bodyPivot = new THREE.Group();
@@ -2122,10 +2137,13 @@ function createChibi(name) {
   bodyPivot.add(accessoryRoot);
   character.userData.accessoryRoot = accessoryRoot;
 
-  if (name === username) {
+  character.userData.isLocal = isLocal;
+
+  if (isLocal) {
     applyCustomization(character);
   } else {
-    attachEquipment(character);
+    attachEquipment(character, "sword", false);
+    createHealthBar(character);
   }
 
   const labelCanvas = document.createElement("canvas");
@@ -2161,27 +2179,306 @@ function createChibi(name) {
 }
 
 // ========================================
+// EFEK, HEALTH BAR, ANIMASI REMOTE, TABRAKAN
+// ========================================
+
+function flashCharacter(character) {
+  if (!character) return;
+
+  character.traverse(o => {
+    const m = o.material;
+    if (m && m.emissive) m.emissive.setHex(0xff2222);
+  });
+
+  clearTimeout(character.userData.flashTimer);
+
+  character.userData.flashTimer = setTimeout(() => {
+    character.traverse(o => {
+      const m = o.material;
+      if (m && m.emissive) m.emissive.setHex(0x000000);
+    });
+  }, 160);
+}
+
+function spawnDamageText(character, amount, color = "#ff4d4d") {
+  if (!scene || !character) return;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 128;
+
+  const ctx = canvas.getContext("2d");
+  ctx.font = "bold 72px Arial";
+  ctx.textAlign = "center";
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = "rgba(0,0,0,0.85)";
+  ctx.strokeText("-" + amount, 128, 82);
+  ctx.fillStyle = color;
+  ctx.fillText("-" + amount, 128, 82);
+
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: new THREE.CanvasTexture(canvas),
+      transparent: true,
+      depthTest: false
+    })
+  );
+
+  sprite.position.set(
+    character.position.x + (Math.random() - 0.5) * 0.6,
+    character.position.y + 3.2,
+    character.position.z
+  );
+  sprite.scale.set(2, 1, 1);
+
+  scene.add(sprite);
+  floatTexts.push({ sprite, time: 0 });
+}
+
+function updateFloatTexts(delta) {
+  for (let i = floatTexts.length - 1; i >= 0; i--) {
+    const f = floatTexts[i];
+    f.time += delta;
+
+    f.sprite.position.y += delta * 1.6;
+    f.sprite.material.opacity = Math.max(0, 1 - f.time / 0.9);
+
+    if (f.time >= 0.9) {
+      scene.remove(f.sprite);
+      f.sprite.material.map.dispose();
+      f.sprite.material.dispose();
+      floatTexts.splice(i, 1);
+    }
+  }
+}
+
+function createHealthBar(character) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 16;
+
+  const texture = new THREE.CanvasTexture(canvas);
+
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: texture, transparent: true })
+  );
+
+  sprite.position.y = 3.45;
+  sprite.scale.set(2.2, 0.28, 1);
+  character.add(sprite);
+
+  character.userData.hpBar = { canvas, texture, last: -1 };
+  updateHealthBar(character);
+}
+
+function updateHealthBar(character) {
+  const bar = character.userData.hpBar;
+  if (!bar) return;
+
+  const maxHp = 100 + ((character.userData.level || 1) - 1) * 10;
+  const hp = Math.max(0, Math.min(maxHp, character.userData.health ?? maxHp));
+  const key = Math.ceil(hp) * 1000 + maxHp;
+
+  if (bar.last === key) return;
+  bar.last = key;
+
+  const ctx = bar.canvas.getContext("2d");
+  const pct = hp / maxHp;
+
+  ctx.clearRect(0, 0, 128, 16);
+  ctx.fillStyle = "rgba(0,0,0,0.7)";
+  ctx.fillRect(0, 0, 128, 16);
+  ctx.fillStyle = pct > 0.35 ? "#32d66b" : "#ef4545";
+  ctx.fillRect(2, 2, 124 * pct, 12);
+
+  bar.texture.needsUpdate = true;
+}
+
+// Animasi pemain lain: jalan, serang, tebasan, perisai, salto
+function animateRemote(remote, delta) {
+  const u = remote.userData;
+  const pivot = u.bodyPivot;
+  if (!pivot) return;
+
+  const la = u.leftArm, ra = u.rightArm, ll = u.leftLeg, rl = u.rightLeg;
+  const airborne = remote.position.y > 0.2;
+  const weaponType = u.weaponType || "sword";
+
+  // serangan baru terdeteksi lewat attackSeq
+  if (u.attackSeq !== undefined) {
+    if (u.lastAttackSeq === undefined) {
+      u.lastAttackSeq = u.attackSeq;
+    } else if (u.attackSeq !== u.lastAttackSeq) {
+      u.lastAttackSeq = u.attackSeq;
+      u.attackTimer = ATTACK_DURATION;
+      u.attackRestArm = airborne ? 0 : la.rotation.x;
+      u.slashFired = false;
+    }
+  }
+
+  const attacking = u.attackTimer > 0;
+  const t = performance.now() * 0.009;
+
+  if (attacking) {
+    u.attackTimer -= delta;
+    u.inAttackPose = true;
+
+    const p = Math.min(1, Math.max(0, 1 - u.attackTimer / ATTACK_DURATION));
+    const rest = { arm: u.attackRestArm || 0, armZ: 0, twist: 0, lean: 0, lunge: 0 };
+
+    let pose;
+    if (p < 0.3) pose = mixPose(rest, POSE_WINDUP, easeOut(p / 0.3));
+    else if (p < 0.6) pose = mixPose(POSE_WINDUP, POSE_SLASH, easeOut((p - 0.3) / 0.3));
+    else pose = mixPose(POSE_SLASH, rest, easeOut((p - 0.6) / 0.4));
+
+    if (p >= 0.3 && !u.slashFired) {
+      u.slashFired = true;
+      spawnSlashEffect(remote);
+    }
+
+    la.rotation.x = pose.arm;
+    la.rotation.z = pose.armZ;
+    pivot.rotation.y = pose.twist;
+    pivot.rotation.x = pose.lean;
+    pivot.position.z = pose.lunge;
+
+    if (u.weaponObject && weaponType === "sword") {
+      u.weaponObject.rotation.x = Math.PI / 2;
+    }
+  } else if (u.inAttackPose) {
+    u.inAttackPose = false;
+    la.rotation.z = 0;
+    pivot.rotation.set(0, 0, 0);
+    pivot.position.z = 0;
+  }
+
+  if (u.moving && !airborne) {
+    if (ll) ll.rotation.x = Math.sin(t) * 0.7;
+    if (rl) rl.rotation.x = Math.sin(t + Math.PI) * 0.7;
+
+    if (!attacking) {
+      la.rotation.x = Math.sin(t + Math.PI) * 0.55;
+      ra.rotation.x = Math.sin(t) * 0.55;
+    }
+  } else {
+    if (ll) ll.rotation.x = 0;
+    if (rl) rl.rotation.x = 0;
+
+    if (!attacking) {
+      la.rotation.x = 0;
+      ra.rotation.x = 0;
+    }
+  }
+
+  // pose bertahan: perisai diangkat ke depan
+  if (u.defending && ra) ra.rotation.x = -1.2;
+
+  if (!attacking && u.weaponObject && weaponType === "sword") {
+    u.weaponObject.rotation.x = Math.PI / 2 - la.rotation.x;
+  }
+
+  updateHealthBar(remote);
+}
+
+// Karakter tidak bisa menembus pemain lain
+function resolveCollisions() {
+  if (!player || !multiplayer || !multiplayer.connected) return;
+
+  const minDist = PLAYER_RADIUS * 2;
+
+  for (const remote of multiplayer.remotes.values()) {
+    if (!remote.visible) continue;
+    if (Math.abs(player.position.y - remote.position.y) > 1.8) continue;
+
+    let dx = player.position.x - remote.position.x;
+    let dz = player.position.z - remote.position.z;
+    let dist = Math.hypot(dx, dz);
+
+    if (dist >= minDist) continue;
+
+    if (dist < 0.0001) {
+      dx = 1;
+      dz = 0;
+      dist = 1;
+    }
+
+    const push = minDist - dist;
+    player.position.x += (dx / dist) * push;
+    player.position.z += (dz / dist) * push;
+  }
+
+  const limit = world.size / 2 - 10;
+  player.position.x = Math.max(-limit, Math.min(limit, player.position.x));
+  player.position.z = Math.max(-limit, Math.min(limit, player.position.z));
+}
+
+function handleHitEvent(data) {
+  if (!data || !multiplayer) return;
+
+  if (data.targetId === multiplayer.clientId) {
+    receivePvPDamage(data);
+    return;
+  }
+
+  // pemain lain yang terkena: tampilkan efek ke semua orang
+  const target = remoteCharacters.get(data.targetId);
+
+  if (target) {
+    flashCharacter(target);
+    spawnDamageText(target, Math.round(Number(data.damage) || 0));
+  }
+}
+
+function handleKillEvent(data) {
+  if (!data || !multiplayer) return;
+
+  if (data.killerId === multiplayer.clientId) {
+    kills++;
+    coins += 25;
+    gainExperience(30);
+    saveProgress();
+    updateHUD();
+
+    addChatMessage(
+      "SYSTEM",
+      "Kamu mengalahkan " + (data.victimName || "pemain") + "! +25 koin",
+      true
+    );
+  } else {
+    addChatMessage("SYSTEM", (data.victimName || "Pemain") + " dikalahkan!", true);
+  }
+}
+
+// ========================================
 // PVP TARGETING
 // ========================================
 
 function attackNearestPlayer() {
-  if (!player || !multiplayer || !multiplayer.connected) {
-    addChatMessage("SYSTEM", "Kamu harus masuk server untuk menyerang!", true);
-    return;
-  }
+  if (!player || !multiplayer || !multiplayer.connected) return;
+
+  const range = equippedWeapon === "bow" ? 16 : 3.5;
+  const fx = Math.sin(player.rotation.y);
+  const fz = Math.cos(player.rotation.y);
 
   let target = null;
-  let closestDistance = equippedWeapon === "bow" ? 16 : 3.5;
+  let best = range;
 
   for (const [id, character] of remoteCharacters) {
     if (!character || !character.visible) continue;
+    if ((character.userData.health ?? 100) <= 0) continue;
+    if (Math.abs(character.position.y - player.position.y) > 2.2) continue;
 
-    const distance = player.position.distanceTo(character.position);
+    const dx = character.position.x - player.position.x;
+    const dz = character.position.z - player.position.z;
+    const dist = Math.hypot(dx, dz);
 
-    if (distance < closestDistance) {
-      closestDistance = distance;
-      target = { id, character };
-    }
+    if (dist > best) continue;
+
+    // harus berada di depan karakter
+    if (dist > 0.8 && (dx * fx + dz * fz) / dist < 0) continue;
+
+    best = dist;
+    target = { id, character };
   }
 
   if (!target) return;
@@ -2190,38 +2487,52 @@ function attackNearestPlayer() {
     equippedWeapon === "sickle" ? 45 :
     equippedWeapon === "bow" ? 30 : 35;
 
-  if (typeof multiplayer.sendAttack === "function") {
-    multiplayer.sendAttack(target.id, damage, equippedWeapon);
-  } else {
-    console.warn("sendAttack belum tersedia. Perbarui multiplayer.js terlebih dahulu.");
-  }
+  multiplayer.sendAttack(target.id, damage, equippedWeapon);
+
+  // efek langsung di layar penyerang
+  flashCharacter(target.character);
+  spawnDamageText(target.character, damage);
 }
 
 // Dipanggil ketika pemain online menerima serangan.
 function receivePvPDamage(data) {
   if (!data || isPaused || playerHealth <= 0) return;
 
+  const now = performance.now();
+  if (now < invulnerableUntil) return;
+
   const attacker = remoteCharacters.get(data.attackerId);
   if (!attacker) return;
 
-  const distance = player.position.distanceTo(attacker.position);
-  const maxDistance = data.weapon === "bow" ? 19 : 5;
+  // batasi kecepatan serangan dari satu penyerang
+  if (now - (lastHitFrom.get(data.attackerId) || 0) < 300) return;
+  lastHitFrom.set(data.attackerId, now);
 
-  // Pemeriksaan jarak dasar untuk mengurangi serangan palsu.
+  const dx = player.position.x - attacker.position.x;
+  const dz = player.position.z - attacker.position.z;
+  const distance = Math.hypot(dx, dz);
+  const maxDistance = data.weapon === "bow" ? 20 : 6;
+
   if (distance > maxDistance) return;
 
-  const rawDamage = Math.max(0, Number(data.damage) || 0);
-  const finalDamage = isDefending && hasShield
-    ? rawDamage * 0.2
-    : rawDamage;
+  const rawDamage = Math.min(60, Math.max(0, Number(data.damage) || 0));
+  const blocked = isDefending && hasShield;
+  const finalDamage = Math.round(blocked ? rawDamage * 0.2 : rawDamage);
 
   playerHealth = Math.max(0, playerHealth - finalDamage);
 
-  updateHUD();
+  flashCharacter(player);
+  spawnDamageText(player, finalDamage, blocked ? "#9ad1ff" : "#ff4d4d");
 
-  if (multiplayer) {
-    multiplayer.updateHealth?.(playerHealth);
+  // dorongan kecil ke belakang
+  if (distance > 0.01) {
+    const knock = blocked ? 0.2 : 0.7;
+    player.position.x += (dx / distance) * knock;
+    player.position.z += (dz / distance) * knock;
   }
+
+  updateHUD();
+  multiplayer?.updateHealth?.(playerHealth);
 
   addChatMessage(
     "SYSTEM",
@@ -2230,18 +2541,14 @@ function receivePvPDamage(data) {
   );
 
   if (playerHealth <= 0) {
-    if (multiplayer && typeof multiplayer.sendKill === "function") {
-      multiplayer.sendKill(data.attackerId, username);
-    }
+    multiplayer?.sendKill?.(data.attackerId, username);
 
     playerHealth = playerMaxHealth;
-    player.position.set(0, 0, 0);
+    player.position.set((Math.random() - 0.5) * 6, 0, (Math.random() - 0.5) * 6);
+    invulnerableUntil = performance.now() + 2500;
 
     updateHUD();
-
-    if (multiplayer) {
-      multiplayer.updateHealth?.(playerHealth);
-    }
+    multiplayer?.updateHealth?.(playerHealth);
 
     addChatMessage("SYSTEM", "Kamu dikalahkan! Kembali ke titik spawn.", true);
   }
@@ -2631,11 +2938,12 @@ function performAttack() {
     return;
   }
 
-    attackTime = ATTACK_DURATION;
-attackCooldown = equippedWeapon === "bow" ? 0.8 : 0.55;
+  attackTime = ATTACK_DURATION;
+  attackSeq++;
+  attackCooldown = equippedWeapon === "bow" ? 0.8 : 0.55;
 
-// MULAI ANIMASI SERANGAN
-attackAnimationTime = 0.35;
+  // MULAI ANIMASI SERANGAN
+  attackAnimationTime = 0.35;
 
   setTimeout(attackNearestPlayer, 140);
 }
@@ -2749,6 +3057,11 @@ function updateGame(delta) {
     if (rightArm) rightArm.rotation.x = 0;
   }
 
+  // pose bertahan: perisai diangkat
+  if (rightArm && isDefending && hasShield) {
+    rightArm.rotation.x = -1.2;
+  }
+
   // COOLDOWN SERANGAN (selalu berkurang)
   if (attackCooldown > 0) attackCooldown -= delta;
 
@@ -2854,7 +3167,10 @@ if (player.userData.saltoActive) {
     player.userData.saltoActive = false;
     player.userData.saltoProgress = 0;
   }
-}  updateSlashEffects(delta);
+}
+
+  resolveCollisions();
+  updateSlashEffects(delta);
   updateChatBubbles(delta);
 
   // KAMERA
@@ -2884,6 +3200,8 @@ function animate() {
       }
     }
   }
+
+  updateFloatTexts(delta);
 
   renderer.render(scene, camera);
 }
