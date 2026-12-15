@@ -606,10 +606,28 @@ function addAccessory(character, type, model, color) {
   }
 }
   if (type === "backpack") {
-    if (model === "small") {
-      add(new THREE.BoxGeometry(0.55, 0.6, 0.35), 0, 0.05, -0.57);
-    }
+  const dark = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(color).multiplyScalar(0.65),
+    roughness: 0.8
+  });
 
+  const gold = new THREE.MeshStandardMaterial({
+    color: 0xffd34e,
+    metalness: 0.7,
+    roughness: 0.3
+  });
+
+  // TAS KECIL: kantong bulat mungil dengan saku dan pegangan
+  if (model === "small") {
+    add(new THREE.SphereGeometry(0.34, 20, 16), 0, -0.05, -0.66, 1, 1.1, 0.62);
+    add(new THREE.SphereGeometry(0.2, 14, 12), 0, -0.22, -0.84, 1, 0.8, 0.5, dark);
+    add(new THREE.TorusGeometry(0.1, 0.025, 8, 14, Math.PI), 0, 0.32, -0.66, 1, 1, 1, dark);
+  }
+
+  // TAS PETUALANG: ransel besar, gulungan tidur, saku samping dan belakang
+  if (model === "adventure") {
+    // Badan tas
+    add(new THREE.CapsuleGeometry
     if (model === "adventure") {
       add(new THREE.BoxGeometry(0.72, 0.9, 0.43), 0, 0.05, -0.6);
       add(new THREE.SphereGeometry(0.16, 10, 10), 0, 0.55, -0.6);
