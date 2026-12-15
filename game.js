@@ -663,34 +663,170 @@ function addAccessory(character, type, model, color) {
       }
     }
   }
-  if (type === "mask") {
-    add(new THREE.SphereGeometry(0.52, 20, 16), 0, 1.05, 0.55, 1, 0.55, 0.35);
+    if (type === "mask") {
+    const CY = 1.15; // pusat kepala
+    const R = model === "ninja" ? 0.83 : 0.8;
 
-    const dark = new THREE.MeshStandardMaterial({ color: 0x111111 });
+    // tinggi permukaan topeng pada posisi (x, y)
+    const surf = (x, y) =>
+      Math.sqrt(Math.max(0.001, R * R - x * x - (y - CY) * (y - CY)));
 
-    for (const side of [-1, 1]) {
-      add(new THREE.SphereGeometry(0.09, 10, 10), side * 0.23, 1.12, 0.82, 1, 0.7, 0.4, dark);
+    const shellMat = new THREE.MeshStandardMaterial({
+      color,
+      roughness: 0.45,
+      metalness: 0.15,
+      side: THREE.DoubleSide
+    });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x0d0d0d, roughness: 0.6 });
+    const white = new THREE.MeshStandardMaterial({ color: 0xf4f1e6, roughness: 0.5 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffd34e, metalness: 0.8, roughness: 0.25 });
+    const silver = new THREE.MeshStandardMaterial({ color: 0xc9d2dc, metalness: 0.85, roughness: 0.25 });
+    const red = new THREE.MeshStandardMaterial({ color: 0xd62839, metalness: 0.4, roughness: 0.25 });
+    const glow = new THREE.MeshBasicMaterial({ color: 0xffcc22 });
+
+    // lubang mata (elips gelap di permukaan topeng)
+    const eyeHole = (x, y, sx, sy, rot, mat = dark) => {
+      const m = add(new THREE.SphereGeometry(0.1, 14, 10), x, y, surf(x, y) + 0.005, sx, sy, 0.25, mat);
+      m.rotation.z = rot;
+      return m;
+    };
+
+    // ======================================
+    // TOPENG NINJA: kain menutup kepala & mulut, mata terlihat
+    // ======================================
+    if (model === "ninja") {
+      // ikat kepala
+      add(new THREE.SphereGeometry(R, 32, 14, 0, Math.PI * 2, Math.PI * 0.30, Math.PI * 0.14), 0, CY, 0, 1, 1, 1, shellMat);
+      // penutup hidung sampai dagu
+      add(new THREE.SphereGeometry(R, 32, 18, 0, Math.PI * 2, Math.PI * 0.53, Math.PI * 0.37), 0, CY, 0, 1, 1, 1, shellMat);
+
+      // plat logam di dahi
+      add(new THREE.SphereGeometry(0.2, 16, 12), 0, 1.48, surf(0, 1.48) + 0.0, 1.5, 0.75, 0.18, silver);
+
+      // simpul dan ekor ikat kepala di belakang
+      add(new THREE.SphereGeometry(0.1, 12, 12), 0, 1.45, -(R + 0.02), 1, 1, 1, shellMat);
+      for (const s of [-1, 1]) {
+        const tail = add(new THREE.ConeGeometry(0.06, 0.55, 8), s * 0.08, 1.3, -(R + 0.2), 1, 1, 1, shellMat);
+        tail.rotation.x = -2.1;
+        tail.rotation.z = s * 0.25;
+      }
+    } else {
+      // cangkang wajah penuh (menutup mata, hidung, mulut, dagu)
+      add(
+        new THREE.SphereGeometry(R, 36, 24, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.4, Math.PI * 0.48),
+        0, CY, 0, 1, 1, 1, shellMat
+      );
     }
 
+    // ======================================
+    // TOPENG TENGKORAK
+    // ======================================
     if (model === "skull") {
-      add(new THREE.BoxGeometry(0.22, 0.12, 0.07), 0, 0.83, 0.82, 1, 1, 1, dark);
+      // rongga mata besar
+      eyeHole(-0.24, 1.18, 1.9, 1.6, 0);
+      eyeHole(0.24, 1.18, 1.9, 1.6, 0);
 
-      for (let i = -1; i <= 1; i++) {
-        add(new THREE.BoxGeometry(0.06, 0.15, 0.06), i * 0.1, 0.75, 0.84, 1, 1, 1, dark);
+      // tulang pipi
+      for (const s of [-1, 1]) {
+        add(new THREE.SphereGeometry(0.13, 12, 10), s * 0.42, 0.93, surf(s * 0.42, 0.93) - 0.02, 1.2, 0.6, 0.6);
+      }
+
+      // lubang hidung
+      for (const s of [-1, 1]) {
+        const n = add(new THREE.SphereGeometry(0.05, 10, 10), s * 0.045, 1.0, surf(s * 0.045, 1.0) + 0.005, 0.6, 1.4, 0.4, dark);
+        n.rotation.z = s * 0.2;
+      }
+
+      // retakan di dahi
+      const crack = add(new THREE.CapsuleGeometry(0.012, 0.2, 3, 6), 0.2, 1.33, surf(0.2, 1.33) + 0.005, 1, 1, 1, dark);
+      crack.rotation.z = 0.45;
+
+      // mulut dan gigi
+      add(new THREE.SphereGeometry(0.3, 16, 10), 0, 0.72, surf(0, 0.72) - 0.01, 1.25, 0.22, 0.2, dark);
+      for (let i = -3; i <= 3; i++) {
+        const x = i * 0.085;
+        add(new THREE.CapsuleGeometry(0.03, 0.07, 3, 6), x, 0.72, surf(x, 0.72) + 0.0, 1, 1, 0.8, white);
       }
     }
 
+    // ======================================
+    // TOPENG RAJA: emas, mahkota kecil, permata
+    // ======================================
     if (model === "royal") {
-      add(new THREE.ConeGeometry(0.12, 0.25, 4), 0, 1.48, 0.55);
+      // mata almond dengan bingkai emas
+      for (const s of [-1, 1]) {
+        const rot = s * 0.25;
+        eyeHole(s * 0.24, 1.2, 1.5, 0.75, rot);
+        const rim = add(new THREE.TorusGeometry(0.1, 0.018, 8, 22), s * 0.24, 1.2, surf(s * 0.24, 1.2) + 0.012, 1.55, 0.8, 1, gold);
+        rim.rotation.z = rot;
+      }
+
+      // tulang hidung emas
+      add(new THREE.CapsuleGeometry(0.025, 0.22, 4, 8), 0, 1.0, surf(0, 1.0) + 0.01, 1, 1, 0.6, gold);
+
+      // kumis emas melengkung
+      for (const s of [-1, 1]) {
+        const m = add(new THREE.CapsuleGeometry(0.022, 0.2, 4, 8), s * 0.15, 0.8, surf(s * 0.15, 0.8) + 0.01, 1, 1, 0.6, gold);
+        m.rotation.z = s * 1.2;
+      }
+
+      // hiasan pipi
+      for (const s of [-1, 1]) {
+        add(new THREE.SphereGeometry(0.05, 10, 10), s * 0.4, 0.92, surf(s * 0.4, 0.92) + 0.005, 1, 1, 0.6, gold);
+      }
+
+      // permata dahi dengan bingkai emas
+      add(new THREE.SphereGeometry(0.07, 12, 12), 0, 1.34, surf(0, 1.34) + 0.01, 1, 1.2, 0.6, red);
+      add(new THREE.TorusGeometry(0.085, 0.016, 8, 18), 0, 1.34, surf(0, 1.34) + 0.01, 1, 1.2, 1, gold);
+
+      // mahkota kecil di tepi atas topeng
+      for (const x of [-0.3, -0.15, 0, 0.15, 0.3]) {
+        const h = x === 0 ? 0.28 : 0.18;
+        const z = Math.sqrt(0.579 - x * x) - 0.02;
+        add(new THREE.ConeGeometry(0.05, h, 6), x, 1.4 + h / 2, z, 1, 1, 1, gold);
+      }
     }
 
+    // ======================================
+    // TOPENG IBLIS: mata menyala, taring, tanduk
+    // ======================================
     if (model === "demon") {
-      for (const side of [-1, 1]) {
-        add(new THREE.ConeGeometry(0.13, 0.45, 8), side * 0.4, 1.55, 0.5);
+      // mata marah miring + cahaya kuning
+      for (const s of [-1, 1]) {
+        const rot = s * 0.45;
+        eyeHole(s * 0.24, 1.2, 1.7, 0.9, rot);
+        const g = add(new THREE.SphereGeometry(0.07, 10, 8), s * 0.24, 1.2, surf(s * 0.24, 1.2) + 0.02, 1.4, 0.45, 0.25, glow);
+        g.rotation.z = rot;
+      }
+
+      // alis tebal
+      for (const s of [-1, 1]) {
+        const b = add(new THREE.CapsuleGeometry(0.04, 0.3, 4, 8), s * 0.24, 1.34, surf(s * 0.24, 1.34) + 0.01, 1, 1, 0.7, dark);
+        b.rotation.z = Math.PI / 2 + s * 0.45;
+      }
+
+      // duri pipi
+      for (const s of [-1, 1]) {
+        const sp = add(new THREE.ConeGeometry(0.07, 0.3, 8), s * 0.6, 0.9, 0.42, 1, 1, 1);
+        sp.rotation.z = -s * (Math.PI / 2 - 0.2);
+      }
+
+      // mulut dan taring
+      add(new THREE.SphereGeometry(0.3, 16, 10), 0, 0.72, surf(0, 0.72) - 0.01, 1.3, 0.2, 0.2, dark);
+      for (const s of [-1, 1]) {
+        const f = add(new THREE.ConeGeometry(0.045, 0.18, 8), s * 0.14, 0.68, surf(s * 0.14, 0.7) + 0.02, 1, 1, 1, white);
+        f.rotation.x = Math.PI;
+      }
+
+      // tanduk melengkung (dua ruas)
+      for (const s of [-1, 1]) {
+        const h1 = add(new THREE.CylinderGeometry(0.03, 0.13, 0.7, 10), s * 0.45, 1.98, 0.1, 1, 1, 1, dark);
+        h1.rotation.z = -s * 0.5;
+        const h2 = add(new THREE.CylinderGeometry(0.0, 0.05, 0.36, 8), s * 0.57, 2.46, 0.1, 1, 1, 1, dark);
+        h2.rotation.z = s * 0.3;
       }
     }
   }
-
   if (type === "hat") {
     if (model === "crown") {
       add(new THREE.CylinderGeometry(0.48, 0.48, 0.12, 16), 0, 1.8, 0);
