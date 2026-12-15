@@ -827,27 +827,118 @@ function addAccessory(character, type, model, color) {
       }
     }
   }
-  if (type === "hat") {
-    if (model === "crown") {
-      add(new THREE.CylinderGeometry(0.48, 0.48, 0.12, 16), 0, 1.8, 0);
-      add(new THREE.CylinderGeometry(0.36, 0.48, 0.3, 8), 0, 2.0, 0);
+   if (type === "hat") {
+    const dark = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(color).multiplyScalar(0.55),
+      roughness: 0.7
+    });
+    const gold = new THREE.MeshStandardMaterial({
+      color: 0xffd34e, metalness: 0.8, roughness: 0.25
+    });
+    const red = new THREE.MeshStandardMaterial({
+      color: 0xd62839, metalness: 0.4, roughness: 0.25
+    });
+    const blue = new THREE.MeshStandardMaterial({
+      color: 0x2b6fe0, metalness: 0.4, roughness: 0.25
+    });
 
-      for (let i = 0; i < 5; i++) {
-        add(new THREE.SphereGeometry(0.08, 8, 8), -0.3 + i * 0.15, 2.2, 0);
+    // ======================================
+    // MAHKOTA: cincin emas lebar, 6 ujung runcing, permata
+    // ======================================
+    if (model === "crown") {
+      const crownMat = new THREE.MeshStandardMaterial({
+        color, metalness: 0.8, roughness: 0.25, side: THREE.DoubleSide
+      });
+
+      // badan mahkota (melebar ke atas)
+      add(new THREE.CylinderGeometry(0.66, 0.58, 0.3, 28, 1, true), 0, 2.05, 0, 1, 1, 1, crownMat);
+
+      // cincin bawah dan atas
+      const rimBottom = add(new THREE.TorusGeometry(0.58, 0.04, 8, 28), 0, 1.9, 0, 1, 1, 1, crownMat);
+      rimBottom.rotation.x = Math.PI / 2;
+      const rimTop = add(new THREE.TorusGeometry(0.66, 0.035, 8, 28), 0, 2.2, 0, 1, 1, 1, crownMat);
+      rimTop.rotation.x = Math.PI / 2;
+
+      // 6 ujung runcing dengan bola di ujung
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const x = Math.cos(a) * 0.62;
+        const z = Math.sin(a) * 0.62;
+        add(new THREE.ConeGeometry(0.1, 0.4, 8), x, 2.4, z, 1, 1, 1, crownMat);
+        add(new THREE.SphereGeometry(0.06, 10, 10), x, 2.63, z, 1, 1, 1, gold);
+      }
+
+      // permata di badan mahkota
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+        add(
+          new THREE.SphereGeometry(0.06, 10, 10),
+          Math.cos(a) * 0.65, 2.05, Math.sin(a) * 0.65,
+          1, 1, 0.6, i % 2 === 0 ? red : blue
+        );
       }
     }
 
+    // ======================================
+    // TOPI PENYIHIR: pinggiran lebar, kerucut tinggi melengkung
+    // ======================================
     if (model === "wizard") {
-      add(new THREE.CylinderGeometry(0.52, 0.52, 0.1, 20), 0, 1.82, 0);
-      add(new THREE.ConeGeometry(0.43, 0.9, 12), 0, 2.25, 0);
+      // pinggiran lebar
+      add(new THREE.CylinderGeometry(0.98, 1.0, 0.06, 36), 0, 1.93, 0);
+      const edge = add(new THREE.TorusGeometry(0.99, 0.04, 8, 36), 0, 1.93, 0);
+      edge.rotation.x = Math.PI / 2;
+
+      // badan topi (kerucut terpotong)
+      add(new THREE.CylinderGeometry(0.22, 0.56, 0.75, 28), 0, 2.3, 0);
+
+      // ujung topi melengkung ke belakang
+      const tip = add(new THREE.ConeGeometry(0.22, 0.55, 20), 0, 2.9, -0.11);
+      tip.rotation.x = -0.45;
+
+      // pita gelap dan gesper emas
+      const band = add(new THREE.TorusGeometry(0.55, 0.06, 8, 28), 0, 2.0, 0, 1, 1, 1, dark);
+      band.rotation.x = Math.PI / 2;
+      add(new THREE.SphereGeometry(0.1, 12, 12), 0, 2.0, 0.57, 1, 1, 0.5, gold);
+
+      // bintang kecil emas di topi
+      add(new THREE.SphereGeometry(0.05, 8, 8), -0.2, 2.35, 0.3, 1, 1, 0.5, gold);
+      add(new THREE.SphereGeometry(0.04, 8, 8), 0.22, 2.5, 0.2, 1, 1, 0.5, gold);
+      add(new THREE.SphereGeometry(0.035, 8, 8), 0.05, 2.2, 0.45, 1, 1, 0.5, gold);
     }
 
+    // ======================================
+    // TOPI KOBOI: pinggiran melengkung ke atas, puncak penyok
+    // ======================================
     if (model === "cowboy") {
-      add(new THREE.CylinderGeometry(0.68, 0.68, 0.09, 20), 0, 1.8, 0);
-      add(new THREE.CylinderGeometry(0.32, 0.38, 0.3, 16), 0, 1.98, 0);
+      // pinggiran tengah
+      add(new THREE.CylinderGeometry(0.8, 0.8, 0.05, 32), 0, 1.93, 0, 1, 1, 1.1);
+
+      // tepi bulat pinggiran
+      const edge = add(new THREE.TorusGeometry(0.8, 0.045, 8, 32), 0, 1.93, 0, 1, 1.1, 1);
+      edge.rotation.x = Math.PI / 2;
+
+      // sisi kiri dan kanan melengkung ke atas
+      for (const s of [-1, 1]) {
+        const curl = add(new THREE.SphereGeometry(0.32, 16, 10), s * 0.85, 2.03, 0, 1, 0.16, 1.6);
+        curl.rotation.z = s * 0.45;
+      }
+
+      // puncak topi (sedikit meruncing ke atas)
+      add(new THREE.CylinderGeometry(0.44, 0.56, 0.42, 28), 0, 2.15, 0);
+
+      // atap topi membulat
+      add(new THREE.SphereGeometry(0.44, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0, 2.36, 0, 1, 0.45, 1);
+
+      // lekukan memanjang di puncak
+      const dent = add(new THREE.CapsuleGeometry(0.05, 0.55, 4, 10), 0, 2.5, 0, 1, 1, 1, dark);
+      dent.rotation.x = Math.PI / 2;
+
+      // pita kulit dan gesper emas
+      const band = add(new THREE.TorusGeometry(0.55, 0.045, 8, 28), 0, 2.0, 0, 1, 1, 1, dark);
+      band.rotation.x = Math.PI / 2;
+      add(new THREE.SphereGeometry(0.08, 12, 12), 0, 2.0, 0.56, 1.3, 1, 0.5, gold);
     }
   }
-
   if (type === "hairstyle") {
     const hairMaterial = new THREE.MeshStandardMaterial({
       color,
