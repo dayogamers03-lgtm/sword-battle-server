@@ -1,5 +1,3 @@
-
-
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 
 // ============================================
@@ -36,6 +34,13 @@ export class MultiplayerClient {
     this.onConnectionChange = options.onConnectionChange || (() => {});
     this.onChatMessage = options.onChatMessage || (() => {});
     this.onError = options.onError || console.error;
+
+    this.onPlayerHit = options.onPlayerHit || (() => {});
+    this.onPlayerKill = options.onPlayerKill || (() => {});
+    this.onPlayerLeave = options.onPlayerLeave || (() => {});
+    this.onRemoteUpdate = options.onRemoteUpdate || null;
+    this.skinDirty = true;
+    this.lastSkinSent = 0;
 
     this.lastStateSent = 0;
     this.stateInterval = 50;
@@ -98,6 +103,7 @@ export class MultiplayerClient {
     try {
       if (this.channel) {
         await this.disconnect();
+        this.connecting = true;
       }
 
       const channelName = "chibi-room-" + this.roomId;
@@ -123,6 +129,12 @@ export class MultiplayerClient {
         })
         .on("broadcast", { event: "chat_message" }, ({ payload }) => {
           this.receiveChatMessage(payload);
+        })
+        .on("broadcast", { event: "player_hit" }, ({ payload }) => {
+          this.receiveHit(payload);
+        })
+        .on("broadcast", { event: "player_kill" }, ({ payload }) => {
+          this.receiveKill(payload);
         });
 
       const result = await new Promise(resolve => {
@@ -260,20 +272,41 @@ export class MultiplayerClient {
     );
   }
 
+  isInPresence(id) {
+    const state = this.getPresenceState();
+
+    for (const key of Object.keys(state)) {
+      for (const p of state[key] || []) {
+        if ((p.playerId || key) === id) return true;
+      }
+    }
+
+    return false;
+  }
+
   // ==========================================
   // SINKRONISASI PRESENCE
   // ==========================================
+
+  applySkinIfChanged(remote, skin) {
+    const json = JSON.stringify(skin);
+    if (remote.userData.skinJson === json) return;
+
+    remote.userData.skinJson = json;
+    remote.userData.skin = skin;
+
+    if (this.applyRemoteCustomization) {
+      this.applyRemoteCustomization(remote, skin);
+    }
+  }
 
   syncPlayers() {
     const state = this.getPresenceState();
     const onlineIds = new Set();
 
     for (const key of Object.keys(state)) {
-      const entries = state[key] || [];
-
-      for (const data of entries) {
+      for (const data of state[key] || []) {
         const id = data.playerId || key;
-
         if (id === this.clientId) continue;
 
         onlineIds.add(id);
@@ -282,13 +315,13 @@ export class MultiplayerClient {
 
         if (!remote && this.createRemotePlayer) {
           try {
-            remote = this.createRemotePlayer(data);
+            remote = this.createRemotePlayer({ ...data, playerId: id });
 
             if (remote) {
               remote.userData.playerId = id;
               remote.userData.username = data.username || "Player";
               remote.userData.level = data.level || 1;
-              remote.userData.health = data.health || 100;
+              remote.userData.health = data.health ?? 100;
 
               this.remotes.set(id, remote);
               this.players.set(id, data);
@@ -301,21 +334,22 @@ export class MultiplayerClient {
         if (remote) {
           remote.userData.username = data.username || "Player";
           remote.userData.level = data.level || 1;
-          remote.userData.health = data.health || 100;
 
-          if (data.skin) {
-            remote.userData.skin = data.skin;
-
-            if (this.applyRemoteCustomization) {
-              this.applyRemoteCustomization(remote, data.skin);
-            }
+          if (data.skin && Object.keys(data.skin).length) {
+            this.applySkinIfChanged(remote, data.skin);
           }
         }
       }
     }
 
-    for (const [id, remote] of this.remotes) {
+    for (const [id, remote] of [...this.remotes]) {
       if (!onlineIds.has(id)) {
+        try {
+          this.onPlayerLeave(id, remote);
+        } catch (e) {
+          console.warn(e);
+        }
+
         if (remote.parent) {
           remote.parent.remove(remote);
         }
@@ -341,12 +375,16 @@ export class MultiplayerClient {
 
     let remote = this.remotes.get(data.id);
 
-    if (!remote && this.createRemotePlayer) {
+    if (!remote) {
+      // hanya buat remote kalau pemain memang masih online
+      if (!this.createRemotePlayer || !this.isInPresence(data.id)) return;
+
       try {
         remote = this.createRemotePlayer({
+          playerId: data.id,
           username: data.name || "Player",
           level: data.level || 1,
-          health: data.health || 100,
+          health: data.health ?? 100,
           skin: data.skin || {}
         });
 
@@ -369,27 +407,25 @@ export class MultiplayerClient {
 
       if (!remote.userData.targetPosition) {
         remote.userData.targetPosition = new THREE.Vector3(x, y, z);
+        remote.position.set(x, y, z);
       } else {
         remote.userData.targetPosition.set(x, y, z);
       }
     }
 
     remote.userData.targetRotation = Number(data.rotation) || 0;
+    remote.userData.tilt = Number(data.tilt) || 0;
     remote.userData.moving = !!data.moving;
     remote.userData.attacking = !!data.attacking;
+    remote.userData.attackSeq = Number(data.attackSeq) || 0;
+    remote.userData.defending = !!data.defending;
 
     remote.userData.username = data.name || "Player";
     remote.userData.level = data.level || 1;
-    remote.userData.health = data.health || 100;
+    remote.userData.health = data.health ?? 100;
 
-    if (data.skin) {
-      const oldSkin = JSON.stringify(remote.userData.skin || {});
-
-      remote.userData.skin = data.skin;
-
-      if (oldSkin !== JSON.stringify(data.skin) && this.applyRemoteCustomization) {
-        this.applyRemoteCustomization(remote, data.skin);
-      }
+    if (data.skin && Object.keys(data.skin).length) {
+      this.applySkinIfChanged(remote, data.skin);
     }
   }
 
@@ -413,8 +449,9 @@ export class MultiplayerClient {
         id: this.clientId,
         name: this.username,
         level: this.level,
-        health: this.health,
-        skin: this.skin,
+        health: state.health !== undefined
+          ? Math.max(0, Number(state.health) || 0)
+          : this.health,
 
         position: {
           x: Number(state.position?.x) || 0,
@@ -423,17 +460,19 @@ export class MultiplayerClient {
         },
 
         rotation: Number(state.rotation) || 0,
+        tilt: Number(state.tilt) || 0,
         moving: !!state.moving,
         attacking: !!state.attacking,
+        attackSeq: Number(state.attackSeq) || 0,
+        defending: !!state.defending,
         timestamp: now
       };
 
-      if (state.health !== undefined) {
-        payload.health = Math.max(0, Number(state.health) || 0);
-      }
-
-      if (state.skin) {
-        payload.skin = state.skin;
+      // skin dikirim berkala supaya ringan
+      if (this.skinDirty || now - this.lastSkinSent > 1500) {
+        payload.skin = state.skin || this.skin;
+        this.lastSkinSent = now;
+        this.skinDirty = false;
       }
 
       await this.channel.send({
@@ -458,14 +497,15 @@ export class MultiplayerClient {
       const target = remote.userData.targetPosition;
 
       if (target) {
-        remote.position.lerp(target, smooth);
+        if (remote.position.distanceTo(target) > 15) {
+          remote.position.copy(target); // respawn / teleport
+        } else {
+          remote.position.lerp(target, smooth);
+        }
       }
 
       if (remote.userData.targetRotation !== undefined) {
-        let current = remote.rotation.y;
-        let targetRotation = remote.userData.targetRotation;
-
-        let difference = targetRotation - current;
+        let difference = remote.userData.targetRotation - remote.rotation.y;
 
         while (difference > Math.PI) difference -= Math.PI * 2;
         while (difference < -Math.PI) difference += Math.PI * 2;
@@ -473,17 +513,14 @@ export class MultiplayerClient {
         remote.rotation.y += difference * smooth;
       }
 
-      const body = remote.userData.bodyPivot;
+      remote.rotation.order = "YXZ";
+      remote.rotation.x = remote.userData.tilt || 0;
 
-      if (body && remote.userData.moving) {
-        const t = performance.now() * 0.01;
-
-        if (remote.userData.leftLeg) {
-          remote.userData.leftLeg.rotation.x = Math.sin(t) * 0.5;
-        }
-
-        if (remote.userData.rightLeg) {
-          remote.userData.rightLeg.rotation.x = Math.sin(t + Math.PI) * 0.5;
+      if (this.onRemoteUpdate) {
+        try {
+          this.onRemoteUpdate(remote, delta);
+        } catch (error) {
+          console.warn("Remote update error:", error);
         }
       }
     }
@@ -542,11 +579,71 @@ export class MultiplayerClient {
   }
 
   // ==========================================
+  // PVP: SERANGAN & KILL
+  // ==========================================
+
+  sendAttack(targetId, damage, weapon) {
+    if (!this.connected || !this.channel || !targetId) return false;
+
+    this.channel.send({
+      type: "broadcast",
+      event: "player_hit",
+      payload: {
+        attackerId: this.clientId,
+        attackerName: this.username,
+        targetId,
+        damage,
+        weapon,
+        timestamp: Date.now()
+      }
+    }).catch(error => console.warn("Send attack error:", error));
+
+    return true;
+  }
+
+  receiveHit(data) {
+    if (!data || data.attackerId === this.clientId) return;
+
+    try {
+      this.onPlayerHit(data);
+    } catch (error) {
+      console.warn("Hit callback error:", error);
+    }
+  }
+
+  sendKill(killerId, victimName) {
+    if (!this.connected || !this.channel) return false;
+
+    this.channel.send({
+      type: "broadcast",
+      event: "player_kill",
+      payload: {
+        killerId,
+        victimId: this.clientId,
+        victimName
+      }
+    }).catch(error => console.warn("Send kill error:", error));
+
+    return true;
+  }
+
+  receiveKill(data) {
+    if (!data || data.victimId === this.clientId) return;
+
+    try {
+      this.onPlayerKill(data);
+    } catch (error) {
+      console.warn("Kill callback error:", error);
+    }
+  }
+
+  // ==========================================
   // UPDATE SKIN
   // ==========================================
 
   async updateSkin(skin) {
     this.skin = skin || {};
+    this.skinDirty = true;
 
     if (!this.connected || !this.channel) return false;
 
@@ -817,6 +914,14 @@ export class MultiplayerClient {
         await this.sb.removeChannel(oldChannel);
       } catch (error) {
         console.warn("Remove channel error:", error);
+      }
+    }
+
+    for (const [id, remote] of this.remotes) {
+      try {
+        this.onPlayerLeave(id, remote);
+      } catch (e) {
+        console.warn(e);
       }
     }
 
