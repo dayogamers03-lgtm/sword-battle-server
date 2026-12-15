@@ -605,45 +605,64 @@ function addAccessory(character, type, model, color) {
     add(new THREE.SphereGeometry(0.3, 12, 12), 0, 0.1, 0.4, 1, 1.4, 0.45);
   }
 }
-  if (type === "backpack") {
-  const dark = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(color).multiplyScalar(0.65),
-    roughness: 0.8
-  });
+   if (type === "backpack") {
+    const dark = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(color).multiplyScalar(0.65),
+      roughness: 0.8
+    });
 
-  const gold = new THREE.MeshStandardMaterial({
-    color: 0xffd34e,
-    metalness: 0.7,
-    roughness: 0.3
-  });
+    const gold = new THREE.MeshStandardMaterial({
+      color: 0xffd34e,
+      metalness: 0.7,
+      roughness: 0.3
+    });
 
-  // TAS KECIL: kantong bulat mungil dengan saku dan pegangan
-  if (model === "small") {
-    add(new THREE.SphereGeometry(0.34, 20, 16), 0, -0.05, -0.66, 1, 1.1, 0.62);
-    add(new THREE.SphereGeometry(0.2, 14, 12), 0, -0.22, -0.84, 1, 0.8, 0.5, dark);
-    add(new THREE.TorusGeometry(0.1, 0.025, 8, 14, Math.PI), 0, 0.32, -0.66, 1, 1, 1, dark);
-  }
+    // TAS KECIL
+    if (model === "small") {
+      add(new THREE.SphereGeometry(0.34, 20, 16), 0, -0.05, -0.66, 1, 1.1, 0.62);
+      add(new THREE.SphereGeometry(0.2, 14, 12), 0, -0.22, -0.84, 1, 0.8, 0.5, dark);
+      add(new THREE.TorusGeometry(0.1, 0.025, 8, 14, Math.PI), 0, 0.32, -0.66, 1, 1, 1, dark);
+    }
 
-  // TAS PETUALANG: ransel besar, gulungan tidur, saku samping dan belakang
-  if (model === "adventure") {
-    // Badan tas
-    add(new THREE.CapsuleGeometry
+    // TAS PETUALANG
     if (model === "adventure") {
-      add(new THREE.BoxGeometry(0.72, 0.9, 0.43), 0, 0.05, -0.6);
-      add(new THREE.SphereGeometry(0.16, 10, 10), 0, 0.55, -0.6);
+      add(new THREE.CapsuleGeometry(0.3, 0.5, 6, 14), 0, 0, -0.74, 1, 1, 0.8);
+      add(new THREE.SphereGeometry(0.32, 16, 12), 0, 0.5, -0.74, 1, 0.45, 0.85, dark);
+
+      const roll = add(new THREE.CylinderGeometry(0.14, 0.14, 0.8, 14), 0, 0.72, -0.76, 1, 1, 1, dark);
+      roll.rotation.z = Math.PI / 2;
 
       for (const side of [-1, 1]) {
-        add(new THREE.BoxGeometry(0.2, 0.55, 0.25), side * 0.4, 0, -0.6);
+        add(new THREE.SphereGeometry(0.16, 12, 12), side * 0.34, -0.15, -0.74, 0.8, 1.4, 0.9, dark);
+      }
+
+      add(new THREE.SphereGeometry(0.2, 14, 12), 0, -0.2, -0.98, 1.2, 0.9, 0.6, dark);
+    }
+
+    // TAS KERAJAAN
+    if (model === "royal") {
+      add(new THREE.SphereGeometry(0.4, 22, 16), 0, 0, -0.7, 0.95, 1.15, 0.6);
+
+      add(new THREE.SphereGeometry(0.1, 12, 12), 0, 0, -0.93, 1, 1, 0.5, gold);
+      add(new THREE.TorusGeometry(0.17, 0.025, 8, 20), 0, 0, -0.92, 1, 1, 1, gold);
+
+      const rim = add(new THREE.TorusGeometry(0.17, 0.04, 8, 20), 0, 0.5, -0.7, 1, 1, 1, gold);
+      rim.rotation.x = Math.PI / 2;
+
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        add(
+          new THREE.ConeGeometry(0.045, 0.15, 6),
+          Math.cos(a) * 0.17, 0.6, -0.7 + Math.sin(a) * 0.17,
+          1, 1, 1, gold
+        );
+      }
+
+      for (const side of [-1, 1]) {
+        add(new THREE.SphereGeometry(0.07, 10, 10), side * 0.4, -0.35, -0.7, 1, 1.3, 1, gold);
       }
     }
-
-    if (model === "royal") {
-      add(new THREE.BoxGeometry(0.78, 0.85, 0.38), 0, 0.05, -0.59);
-      add(new THREE.CylinderGeometry(0.22, 0.22, 0.15, 8), 0, 0.55, -0.59);
-      add(new THREE.SphereGeometry(0.15, 12, 12), 0, 0.7, -0.59);
-    }
   }
-
   if (type === "mask") {
     add(new THREE.SphereGeometry(0.52, 20, 16), 0, 1.05, 0.55, 1, 0.55, 0.35);
 
