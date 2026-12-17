@@ -369,84 +369,21 @@ function createWeapon(type) {
     grip.position.y = -0.2;
     group.add(grip);
   }
+
   if (type === "sickle") {
-    const wood = new THREE.MeshStandardMaterial({ color: 0x2b1d17, roughness: 0.85 });
-    const wrap = new THREE.MeshStandardMaterial({ color: 0x5a1218, roughness: 0.8 });
-    const gold = new THREE.MeshStandardMaterial({ color: 0xb8902e, metalness: 0.8, roughness: 0.3 });
-    const steel = new THREE.MeshStandardMaterial({
-      color: 0xd5dde8,
-      metalness: 0.9,
-      roughness: 0.2,
-      emissive: 0x3a2a66,
-      emissiveIntensity: 0.35,
-      side: THREE.DoubleSide
-    });
-
-    const TOP = 1.55; // ujung atas tongkat
-
-    // tongkat panjang
-    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.4, 10), wood);
-    staff.position.y = 0.35;
-    group.add(staff);
-
-    // lilitan kain merah di bagian genggaman
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.35, 10), wrap);
-    grip.position.y = 0;
-    group.add(grip);
-
-    // ujung bawah runcing
-    const butt = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.2, 8), gold);
-    butt.position.y = -0.95;
-    butt.rotation.x = Math.PI;
-    group.add(butt);
-
-    // kerah emas penyambung bilah
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.14, 10), gold);
-    collar.position.y = TOP - 0.05;
-    group.add(collar);
-
-    // bilah melengkung (menjauhi badan), tajam di sisi dalam, runcing di ujung
-    const R = 0.8;
-    const side = -1;
-    const cx = 0;
-    const cy = TOP - R;
-    const a0 = Math.PI * 0.58;
-    const a1 = -Math.PI * 0.22;
-    const steps = 28;
-    const outer = [];
-    const inner = [];
-
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const a = a0 + (a1 - a0) * t;
-      const width = 0.24 * Math.pow(1 - t, 0.85) + 0.012;
-
-      outer.push([cx + side * Math.cos(a) * R, cy + Math.sin(a) * R]);
-      inner.push([cx + side * Math.cos(a) * (R - width), cy + Math.sin(a) * (R - width)]);
-    }
-
-    const shape = new THREE.Shape();
-    shape.moveTo(outer[0][0], outer[0][1]);
-    for (const p of outer) shape.lineTo(p[0], p[1]);
-    for (let i = inner.length - 1; i >= 0; i--) shape.lineTo(inner[i][0], inner[i][1]);
-    shape.closePath();
+    const shaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.055, 0.055, 0.9, 8),
+      handle
+    );
+    group.add(shaft);
 
     const blade = new THREE.Mesh(
-      new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false }),
-      steel
+      new THREE.TorusGeometry(0.35, 0.075, 8, 18, Math.PI),
+      metal
     );
-    blade.position.z = -0.025;
+    blade.position.set(0, 0.48, 0);
+    blade.rotation.z = Math.PI;
     group.add(blade);
-
-    // punggung bilah (lebih tebal di sisi luar)
-    const spine = new THREE.Mesh(
-      new THREE.TorusGeometry(R, 0.028, 8, 28, Math.abs(a0 - a1) * 0.82),
-      gold
-    );
-    spine.position.set(cx, cy, 0);
-    spine.rotation.z = side === -1 ? Math.PI - a0 : a1;
-    spine.scale.z = 0.8;
-    group.add(spine);
   }
 
   if (type === "bow") {
@@ -532,105 +469,12 @@ function attachEquipment(character, weaponType = equippedWeapon, withShield = ha
     weapon.position.set(0, -0.53, 0.16);
     weapon.rotation.set(Math.PI / 2, 0, 0);
   } else if (weaponType === "sickle") {
-    weapon.position.set(0, -0.53, 0);
-    weapon.rotation.set(Math.PI / 2, 0, 0);
+    weapon.position.set(0, -0.53, 0.23);
+    weapon.rotation.set(-0.12, 0, -0.15);
   } else if (weaponType === "bow") {
     weapon.position.set(0, -0.53, 0.23);
     weapon.rotation.set(0, 0, -0.12);
   }
-function spawnDamageText(character, amount, color = "#ff4d4d") {
-  if (!scene || !character) return;
-
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 128;
-
-  const ctx = canvas.getContext("2d");
-  ctx.font = "bold 72px Arial";
-  ctx.textAlign = "center";
-  ctx.lineWidth = 10;
-  ctx.strokeStyle = "rgba(0,0,0,0.85)";
-  ctx.strokeText("-" + amount, 128, 82);
-  ctx.fillStyle = color;
-  ctx.fillText("-" + amount, 128, 82);
-
-  const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({
-      map: new THREE.CanvasTexture(canvas),
-      transparent: true,
-      depthTest: false
-    })
-  );
-
-  sprite.position.set(
-    character.position.x + (Math.random() - 0.5) * 0.6,
-    character.position.y + 3.2,
-    character.position.z
-  );
-  sprite.scale.set(2, 1, 1);
-
-  scene.add(sprite);
-  floatTexts.push({ sprite, time: 0 });
-}
-
-function updateFloatTexts(delta) {
-  for (let i = floatTexts.length - 1; i >= 0; i--) {
-    const f = floatTexts[i];
-    f.time += delta;
-
-    f.sprite.position.y += delta * 1.6;
-    f.sprite.material.opacity = Math.max(0, 1 - f.time / 0.9);
-
-    if (f.time >= 0.9) {
-      scene.remove(f.sprite);
-      f.sprite.material.map.dispose();
-      f.sprite.material.dispose();
-      floatTexts.splice(i, 1);
-    }
-  }
-}
-
-function createHealthBar(character) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 16;
-
-  const texture = new THREE.CanvasTexture(canvas);
-
-  const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: texture, transparent: true })
-  );
-
-  sprite.position.y = 3.45;
-  sprite.scale.set(2.2, 0.28, 1);
-  character.add(sprite);
-
-  character.userData.hpBar = { canvas, texture, last: -1 };
-  updateHealthBar(character);
-}
-
-function updateHealthBar(character) {
-  const bar = character.userData.hpBar;
-  if (!bar) return;
-
-  const maxHp = 100 + ((character.userData.level || 1) - 1) * 10;
-  const hp = Math.max(0, Math.min(maxHp, character.userData.health ?? maxHp));
-  const key = Math.ceil(hp) * 1000 + maxHp;
-
-  if (bar.last === key) return;
-  bar.last = key;
-
-  const ctx = bar.canvas.getContext("2d");
-  const pct = hp / maxHp;
-
-  ctx.clearRect(0, 0, 128, 16);
-  ctx.fillStyle = "rgba(0,0,0,0.7)";
-  ctx.fillRect(0, 0, 128, 16);
-  ctx.fillStyle = pct > 0.35 ? "#32d66b" : "#ef4545";
-  ctx.fillRect(2, 2, 124 * pct, 12);
-
-  bar.texture.needsUpdate = true;
-}
 
   left.add(weapon);
   character.userData.weaponObject = weapon;
@@ -704,10 +548,10 @@ function setupDefendButton() {
 // ========================================
 // ACCESSORIES
 // ========================================
- function addAccessory(character, type, model, color, outfit = {}) {
+
+function addAccessory(character, type, model, color) {
   const root = character.userData.accessoryRoot;
   if (!root || model === "none") return;
-
 
   const group = new THREE.Group();
 
@@ -1109,125 +953,32 @@ function setupDefendButton() {
     }
   }
 
-      if (type === "hairstyle") {
-    const hasHat = !!outfit.hat && outfit.hat !== "none";
-
-    const hairMat = new THREE.MeshStandardMaterial({
-      color, roughness: 0.85, side: THREE.DoubleSide
+  if (type === "hairstyle") {
+    const hairMaterial = new THREE.MeshStandardMaterial({
+      color,
+      roughness: 0.9
     });
-    const hairDark = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(color).multiplyScalar(0.75),
-      roughness: 0.85, side: THREE.DoubleSide
-    });
-    const pink = new THREE.MeshStandardMaterial({ color: 0xff6fa5, roughness: 0.5 });
 
-    const HY = 1.15;  // pusat kepala
-    const HR = 0.74;  // radius rambut
-
-    const hz = (x, y) =>
-      0.718 * Math.sqrt(Math.max(0.01, 1 - (x * x) / 0.5476 - Math.pow((y - HY) / 0.777, 2)));
-
-    const shell = (r, phiStart, phiLen, thetaFrac, mat = hairMat) =>
-      add(
-        new THREE.SphereGeometry(r, 32, 20, phiStart, phiLen, 0, Math.PI * thetaFrac),
-        0, HY, 0, 1, 1.05, 0.97, mat
-      );
-
-    const crown = f => shell(HR, 0, Math.PI * 2, f);
-    const sideBack = (r, f) => shell(r, Math.PI * 0.75, Math.PI * 1.5, f);
-    const bangs = (r, f) => shell(r, Math.PI * 0.2, Math.PI * 0.6, f);
-
-    // ======================================
-    // RAMBUT PRIA PENDEK
-    // ======================================
     if (model === "shortMale") {
-      crown(0.40);
-      sideBack(HR + 0.015, 0.58);
-      bangs(HR + 0.02, 0.43);
-
-      if (!hasHat) {
-        for (const x of [-0.34, -0.17, 0, 0.17, 0.34]) {
-          const y = 1.43 - Math.abs(x) * 0.15;
-          const spike = add(
-            new THREE.ConeGeometry(0.09, 0.24, 8),
-            x, y, hz(x, y) + 0.02, 1, 1, 1, hairMat
-          );
-          spike.rotation.x = 0.9;
-          spike.rotation.z = -x * 0.8;
-        }
-      }
-
-      for (const s of [-1, 1]) {
-        add(new THREE.CapsuleGeometry(0.05, 0.12, 4, 8), s * 0.69, 1.1, 0.08, 1, 1, 1, hairMat);
-      }
+      add(new THREE.SphereGeometry(0.73, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.48), 0, 1.42, 0, 1, 1, 1, hairMaterial);
     }
 
-    // ======================================
-    // RAMBUT PRIA PANJANG
-    // ======================================
     if (model === "longMale") {
-      crown(0.40);
-      sideBack(HR + 0.015, 0.66);
-      bangs(HR + 0.02, 0.43);
-
-      if (!hasHat) {
-        const sweep = add(new THREE.SphereGeometry(0.34, 16, 12), 0.2, 1.42, hz(0.2, 1.42) - 0.03, 1.2, 0.5, 0.7, hairMat);
-        sweep.rotation.z = -0.35;
-      }
-
-      add(new THREE.CapsuleGeometry(0.4, 0.35, 6, 14), 0, 0.85, -0.42, 1.1, 1, 0.6, hairMat);
-
-      for (const x of [-0.28, 0, 0.28]) {
-        const tip = add(new THREE.ConeGeometry(0.15, 0.32, 8), x, 0.2, -0.42, 1, 1, 0.6, hairDark);
-        tip.rotation.x = Math.PI;
-      }
-
-      for (const s of [-1, 1]) {
-        add(new THREE.CapsuleGeometry(0.08, 0.4, 4, 8), s * 0.66, 0.98, 0.08, 1, 1, 0.9, hairMat);
-      }
+      add(new THREE.SphereGeometry(0.73, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), 0, 1.42, 0, 1, 1, 1, hairMaterial);
+      add(new THREE.BoxGeometry(0.25, 0.95, 0.22), -0.5, 0.85, -0.18, 1, 1, 1, hairMaterial);
+      add(new THREE.BoxGeometry(0.25, 0.95, 0.22), 0.5, 0.85, -0.18, 1, 1, 1, hairMaterial);
     }
 
-    // ======================================
-    // RAMBUT WANITA PENDEK
-    // ======================================
     if (model === "shortFemale") {
-      crown(0.40);
-      sideBack(HR + 0.025, 0.70);
-      bangs(HR + 0.02, 0.43);
-
-      for (const s of [-1, 1]) {
-        add(new THREE.SphereGeometry(0.2, 14, 12), s * 0.62, 0.86, 0.05, 0.8, 0.9, 1, hairMat);
-      }
-      add(new THREE.SphereGeometry(0.3, 16, 12), 0, 0.88, -0.45, 1.5, 0.8, 0.8, hairMat);
-
-      // pita hanya tampil kalau tidak memakai topi
-      if (!hasHat) {
-        add(new THREE.SphereGeometry(0.1, 12, 12), 0.5, 1.78, 0.3, 1.4, 0.8, 0.6, pink);
-        add(new THREE.SphereGeometry(0.1, 12, 12), 0.74, 1.78, 0.3, 1.4, 0.8, 0.6, pink);
-        add(new THREE.SphereGeometry(0.06, 10, 10), 0.62, 1.78, 0.32, 1, 1, 1, pink);
-      }
+      add(new THREE.SphereGeometry(0.74, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), 0, 1.42, 0, 1, 1, 1, hairMaterial);
+      add(new THREE.SphereGeometry(0.24, 12, 12), -0.55, 1.18, 0.05, 1, 1.3, 1, hairMaterial);
+      add(new THREE.SphereGeometry(0.24, 12, 12), 0.55, 1.18, 0.05, 1, 1.3, 1, hairMaterial);
     }
 
-    // ======================================
-    // RAMBUT WANITA PANJANG
-    // ======================================
     if (model === "longFemale") {
-      crown(0.40);
-      sideBack(HR + 0.02, 0.64);
-      bangs(HR + 0.02, 0.43);
-
-      add(new THREE.CapsuleGeometry(0.45, 0.5, 6, 16), 0, 0.5, -0.42, 1.15, 1, 0.55, hairMat);
-      add(new THREE.SphereGeometry(0.3, 14, 12), 0, -0.2, -0.42, 1.6, 0.5, 0.6, hairDark);
-
-      for (const s of [-1, 1]) {
-        add(new THREE.CapsuleGeometry(0.11, 0.4, 6, 10), s * 0.62, 0.8, 0.22, 1, 1, 0.8, hairMat);
-      }
-
-      // bando hanya tampil kalau tidak memakai topi
-      if (!hasHat) {
-        const band = add(new THREE.TorusGeometry(0.74, 0.04, 8, 32, Math.PI), 0, HY + 0.08, 0, 1, 1.05, 0.97, pink);
-        band.rotation.x = 0.35;
-      }
+      add(new THREE.SphereGeometry(0.74, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), 0, 1.42, 0, 1, 1, 1, hairMaterial);
+      add(new THREE.BoxGeometry(0.3, 1.25, 0.3), -0.52, 0.65, -0.05, 1, 1, 1, hairMaterial);
+      add(new THREE.BoxGeometry(0.3, 1.25, 0.3), 0.52, 0.65, -0.05, 1, 1, 1, hairMaterial);
     }
   }
 
@@ -1269,7 +1020,7 @@ function applySkinData(character, skinData) {
     };
 
     for (const type of ["armor", "backpack", "mask", "hat", "hairstyle"]) {
-      addAccessory(character, type, accessories[type], colors[type], accessories);
+      addAccessory(character, type, accessories[type], colors[type]);
     }
   }
 
@@ -2297,6 +2048,14 @@ function createChibi(name, isLocal = false) {
   head.castShadow = true;
   bodyPivot.add(head);
 
+  const hair = new THREE.Mesh(
+    new THREE.SphereGeometry(0.72, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.55),
+    dark
+  );
+
+  hair.position.y = 1.42;
+  bodyPivot.add(hair);
+
   for (const x of [-0.24, 0.24]) {
     const eye = new THREE.Mesh(
       new THREE.SphereGeometry(0.075, 12, 12),
@@ -2430,12 +2189,7 @@ function flashCharacter(character) {
 
   character.traverse(o => {
     const m = o.material;
-    if (m && m.emissive) {
-      if (m.userData.baseEmissive === undefined) {
-        m.userData.baseEmissive = m.emissive.getHex();
-      }
-      m.emissive.setHex(0xff2222);
-    }
+    if (m && m.emissive) m.emissive.setHex(0xff2222);
   });
 
   clearTimeout(character.userData.flashTimer);
@@ -2443,12 +2197,105 @@ function flashCharacter(character) {
   character.userData.flashTimer = setTimeout(() => {
     character.traverse(o => {
       const m = o.material;
-      if (m && m.emissive) {
-        m.emissive.setHex(m.userData.baseEmissive ?? 0x000000);
-      }
+      if (m && m.emissive) m.emissive.setHex(0x000000);
     });
   }, 160);
 }
+
+function spawnDamageText(character, amount, color = "#ff4d4d") {
+  if (!scene || !character) return;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 128;
+
+  const ctx = canvas.getContext("2d");
+  ctx.font = "bold 72px Arial";
+  ctx.textAlign = "center";
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = "rgba(0,0,0,0.85)";
+  ctx.strokeText("-" + amount, 128, 82);
+  ctx.fillStyle = color;
+  ctx.fillText("-" + amount, 128, 82);
+
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: new THREE.CanvasTexture(canvas),
+      transparent: true,
+      depthTest: false
+    })
+  );
+
+  sprite.position.set(
+    character.position.x + (Math.random() - 0.5) * 0.6,
+    character.position.y + 3.2,
+    character.position.z
+  );
+  sprite.scale.set(2, 1, 1);
+
+  scene.add(sprite);
+  floatTexts.push({ sprite, time: 0 });
+}
+
+function updateFloatTexts(delta) {
+  for (let i = floatTexts.length - 1; i >= 0; i--) {
+    const f = floatTexts[i];
+    f.time += delta;
+
+    f.sprite.position.y += delta * 1.6;
+    f.sprite.material.opacity = Math.max(0, 1 - f.time / 0.9);
+
+    if (f.time >= 0.9) {
+      scene.remove(f.sprite);
+      f.sprite.material.map.dispose();
+      f.sprite.material.dispose();
+      floatTexts.splice(i, 1);
+    }
+  }
+}
+
+function createHealthBar(character) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 16;
+
+  const texture = new THREE.CanvasTexture(canvas);
+
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: texture, transparent: true })
+  );
+
+  sprite.position.y = 3.45;
+  sprite.scale.set(2.2, 0.28, 1);
+  character.add(sprite);
+
+  character.userData.hpBar = { canvas, texture, last: -1 };
+  updateHealthBar(character);
+}
+
+function updateHealthBar(character) {
+  const bar = character.userData.hpBar;
+  if (!bar) return;
+
+  const maxHp = 100 + ((character.userData.level || 1) - 1) * 10;
+  const hp = Math.max(0, Math.min(maxHp, character.userData.health ?? maxHp));
+  const key = Math.ceil(hp) * 1000 + maxHp;
+
+  if (bar.last === key) return;
+  bar.last = key;
+
+  const ctx = bar.canvas.getContext("2d");
+  const pct = hp / maxHp;
+
+  ctx.clearRect(0, 0, 128, 16);
+  ctx.fillStyle = "rgba(0,0,0,0.7)";
+  ctx.fillRect(0, 0, 128, 16);
+  ctx.fillStyle = pct > 0.35 ? "#32d66b" : "#ef4545";
+  ctx.fillRect(2, 2, 124 * pct, 12);
+
+  bar.texture.needsUpdate = true;
+}
+
 // Animasi pemain lain: jalan, serang, tebasan, perisai, salto
 function animateRemote(remote, delta) {
   const u = remote.userData;
@@ -2497,7 +2344,7 @@ function animateRemote(remote, delta) {
     pivot.rotation.x = pose.lean;
     pivot.position.z = pose.lunge;
 
-    if (u.weaponObject && (weaponType === "sword" || weaponType === "sickle")) {
+    if (u.weaponObject && weaponType === "sword") {
       u.weaponObject.rotation.x = Math.PI / 2;
     }
   } else if (u.inAttackPose) {
@@ -2528,7 +2375,7 @@ function animateRemote(remote, delta) {
   // pose bertahan: perisai diangkat ke depan
   if (u.defending && ra) ra.rotation.x = -1.2;
 
-  if (!attacking && u.weaponObject && (weaponType === "sword" || weaponType === "sickle")) {
+  if (!attacking && u.weaponObject && weaponType === "sword") {
     u.weaponObject.rotation.x = Math.PI / 2 - la.rotation.x;
   }
 
@@ -3260,7 +3107,7 @@ function updateGame(delta) {
     }
 
     const swordNow = player.userData.weaponObject;
-    if (swordNow && (equippedWeapon === "sword" || equippedWeapon === "sickle")) {
+    if (swordNow && equippedWeapon === "sword") {
       swordNow.rotation.x = Math.PI / 2;
     }
   } else if (player.userData.attackPose) {
@@ -3280,7 +3127,7 @@ function updateGame(delta) {
 
 // PEDANG TETAP LURUS KE DEPAN SAAT JALAN
   const sw = player.userData.weaponObject;
-  if (sw && (equippedWeapon === "sword" || equippedWeapon === "sickle") && attackTime <= 0 && leftArm) {
+  if (sw && equippedWeapon === "sword" && attackTime <= 0 && leftArm) {
     sw.rotation.x = Math.PI / 2 - leftArm.rotation.x;
   }
   // GRAVITASI DAN LOMPAT
