@@ -531,13 +531,106 @@ function attachEquipment(character, weaponType = equippedWeapon, withShield = ha
   if (weaponType === "sword") {
     weapon.position.set(0, -0.53, 0.16);
     weapon.rotation.set(Math.PI / 2, 0, 0);
-  }  } else if (weaponType === "sickle") {
+  } else if (weaponType === "sickle") {
     weapon.position.set(0, -0.53, 0);
     weapon.rotation.set(Math.PI / 2, 0, 0);
   } else if (weaponType === "bow") {
     weapon.position.set(0, -0.53, 0.23);
     weapon.rotation.set(0, 0, -0.12);
   }
+function spawnDamageText(character, amount, color = "#ff4d4d") {
+  if (!scene || !character) return;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 128;
+
+  const ctx = canvas.getContext("2d");
+  ctx.font = "bold 72px Arial";
+  ctx.textAlign = "center";
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = "rgba(0,0,0,0.85)";
+  ctx.strokeText("-" + amount, 128, 82);
+  ctx.fillStyle = color;
+  ctx.fillText("-" + amount, 128, 82);
+
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: new THREE.CanvasTexture(canvas),
+      transparent: true,
+      depthTest: false
+    })
+  );
+
+  sprite.position.set(
+    character.position.x + (Math.random() - 0.5) * 0.6,
+    character.position.y + 3.2,
+    character.position.z
+  );
+  sprite.scale.set(2, 1, 1);
+
+  scene.add(sprite);
+  floatTexts.push({ sprite, time: 0 });
+}
+
+function updateFloatTexts(delta) {
+  for (let i = floatTexts.length - 1; i >= 0; i--) {
+    const f = floatTexts[i];
+    f.time += delta;
+
+    f.sprite.position.y += delta * 1.6;
+    f.sprite.material.opacity = Math.max(0, 1 - f.time / 0.9);
+
+    if (f.time >= 0.9) {
+      scene.remove(f.sprite);
+      f.sprite.material.map.dispose();
+      f.sprite.material.dispose();
+      floatTexts.splice(i, 1);
+    }
+  }
+}
+
+function createHealthBar(character) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 16;
+
+  const texture = new THREE.CanvasTexture(canvas);
+
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: texture, transparent: true })
+  );
+
+  sprite.position.y = 3.45;
+  sprite.scale.set(2.2, 0.28, 1);
+  character.add(sprite);
+
+  character.userData.hpBar = { canvas, texture, last: -1 };
+  updateHealthBar(character);
+}
+
+function updateHealthBar(character) {
+  const bar = character.userData.hpBar;
+  if (!bar) return;
+
+  const maxHp = 100 + ((character.userData.level || 1) - 1) * 10;
+  const hp = Math.max(0, Math.min(maxHp, character.userData.health ?? maxHp));
+  const key = Math.ceil(hp) * 1000 + maxHp;
+
+  if (bar.last === key) return;
+  bar.last = key;
+
+  const ctx = bar.canvas.getContext("2d");
+  const pct = hp / maxHp;
+
+  ctx.clearRect(0, 0, 128, 16);
+  ctx.fillStyle = "rgba(0,0,0,0.7)";
+  ctx.fillRect(0, 0, 128, 16);
+  ctx.fillStyle = pct > 0.35 ? "#32d66b" : "#ef4545";
+  ctx.fillRect(2, 2, 124 * pct, 12);
+
+  bar.texture.needsUpdate = true;
+}
 
   left.add(weapon);
   character.userData.weaponObject = weapon;
@@ -2337,7 +2430,12 @@ function flashCharacter(character) {
 
   character.traverse(o => {
     const m = o.material;
-    if (m && m.emissive) m.emissive.setHex(0xff2222);
+    if (m && m.emissive) {
+      if (m.userData.baseEmissive === undefined) {
+        m.userData.baseEmissive = m.emissive.getHex();
+      }
+      m.emissive.setHex(0xff2222);
+    }
   });
 
   clearTimeout(character.userData.flashTimer);
@@ -2345,105 +2443,12 @@ function flashCharacter(character) {
   character.userData.flashTimer = setTimeout(() => {
     character.traverse(o => {
       const m = o.material;
-      if (m && m.emissive) m.emissive.setHex(0x000000);
+      if (m && m.emissive) {
+        m.emissive.setHex(m.userData.baseEmissive ?? 0x000000);
+      }
     });
   }, 160);
 }
-
-function spawnDamageText(character, amount, color = "#ff4d4d") {
-  if (!scene || !character) return;
-
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 128;
-
-  const ctx = canvas.getContext("2d");
-  ctx.font = "bold 72px Arial";
-  ctx.textAlign = "center";
-  ctx.lineWidth = 10;
-  ctx.strokeStyle = "rgba(0,0,0,0.85)";
-  ctx.strokeText("-" + amount, 128, 82);
-  ctx.fillStyle = color;
-  ctx.fillText("-" + amount, 128, 82);
-
-  const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({
-      map: new THREE.CanvasTexture(canvas),
-      transparent: true,
-      depthTest: false
-    })
-  );
-
-  sprite.position.set(
-    character.position.x + (Math.random() - 0.5) * 0.6,
-    character.position.y + 3.2,
-    character.position.z
-  );
-  sprite.scale.set(2, 1, 1);
-
-  scene.add(sprite);
-  floatTexts.push({ sprite, time: 0 });
-}
-
-function updateFloatTexts(delta) {
-  for (let i = floatTexts.length - 1; i >= 0; i--) {
-    const f = floatTexts[i];
-    f.time += delta;
-
-    f.sprite.position.y += delta * 1.6;
-    f.sprite.material.opacity = Math.max(0, 1 - f.time / 0.9);
-
-    if (f.time >= 0.9) {
-      scene.remove(f.sprite);
-      f.sprite.material.map.dispose();
-      f.sprite.material.dispose();
-      floatTexts.splice(i, 1);
-    }
-  }
-}
-
-function createHealthBar(character) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 16;
-
-  const texture = new THREE.CanvasTexture(canvas);
-
-  const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: texture, transparent: true })
-  );
-
-  sprite.position.y = 3.45;
-  sprite.scale.set(2.2, 0.28, 1);
-  character.add(sprite);
-
-  character.userData.hpBar = { canvas, texture, last: -1 };
-  updateHealthBar(character);
-}
-
-function updateHealthBar(character) {
-  const bar = character.userData.hpBar;
-  if (!bar) return;
-
-  const maxHp = 100 + ((character.userData.level || 1) - 1) * 10;
-  const hp = Math.max(0, Math.min(maxHp, character.userData.health ?? maxHp));
-  const key = Math.ceil(hp) * 1000 + maxHp;
-
-  if (bar.last === key) return;
-  bar.last = key;
-
-  const ctx = bar.canvas.getContext("2d");
-  const pct = hp / maxHp;
-
-  ctx.clearRect(0, 0, 128, 16);
-  ctx.fillStyle = "rgba(0,0,0,0.7)";
-  ctx.fillRect(0, 0, 128, 16);
-  ctx.fillStyle = pct > 0.35 ? "#32d66b" : "#ef4545";
-  ctx.fillRect(2, 2, 124 * pct, 12);
-
-  bar.texture.needsUpdate = true;
-}
-
 // Animasi pemain lain: jalan, serang, tebasan, perisai, salto
 function animateRemote(remote, delta) {
   const u = remote.userData;
