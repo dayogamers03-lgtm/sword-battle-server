@@ -12,9 +12,7 @@ let scene, camera, renderer, player;
 let animationId = null;
 let multiplayer = null;
 let username = "Player";
-function addAccessory(character, type, model, color) {
-  const root = character.userData.accessoryRoot;
-  if (!root || model === "none") return;
+
 let moveX = 0;
 let moveY = 0;
 let joystickX = 0;
@@ -550,7 +548,9 @@ function setupDefendButton() {
 // ========================================
 // ACCESSORIES
 // ========================================
-addAccessory(character, type, accessories[type], colors[type], accessories);
+ function addAccessory(character, type, model, color, outfit = {}) {
+  const root = character.userData.accessoryRoot;
+  if (!root || model === "none") return;
 
 
   const group = new THREE.Group();
@@ -1113,7 +1113,7 @@ function applySkinData(character, skinData) {
     };
 
     for (const type of ["armor", "backpack", "mask", "hat", "hairstyle"]) {
-      addAccessory(character, type, accessories[type], colors[type]);
+      addAccessory(character, type, accessories[type], colors[type], accessories);
     }
   }
 
