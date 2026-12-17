@@ -2492,7 +2492,7 @@ function animateRemote(remote, delta) {
     pivot.rotation.x = pose.lean;
     pivot.position.z = pose.lunge;
 
-    if (u.weaponObject && weaponType === "sword") {
+    if (u.weaponObject && (weaponType === "sword" || weaponType === "sickle")) {
       u.weaponObject.rotation.x = Math.PI / 2;
     }
   } else if (u.inAttackPose) {
@@ -2523,7 +2523,7 @@ function animateRemote(remote, delta) {
   // pose bertahan: perisai diangkat ke depan
   if (u.defending && ra) ra.rotation.x = -1.2;
 
-  if (!attacking && u.weaponObject && weaponType === "sword") {
+  if (!attacking && u.weaponObject && (weaponType === "sword" || weaponType === "sickle")) {
     u.weaponObject.rotation.x = Math.PI / 2 - la.rotation.x;
   }
 
@@ -3255,7 +3255,7 @@ function updateGame(delta) {
     }
 
     const swordNow = player.userData.weaponObject;
-    if (swordNow && equippedWeapon === "sword") {
+    if (swordNow && (equippedWeapon === "sword" || equippedWeapon === "sickle")) {
       swordNow.rotation.x = Math.PI / 2;
     }
   } else if (player.userData.attackPose) {
@@ -3275,7 +3275,7 @@ function updateGame(delta) {
 
 // PEDANG TETAP LURUS KE DEPAN SAAT JALAN
   const sw = player.userData.weaponObject;
-  if (sw && equippedWeapon === "sword" && attackTime <= 0 && leftArm) {
+  if (sw && (equippedWeapon === "sword" || equippedWeapon === "sickle") && attackTime <= 0 && leftArm) {
     sw.rotation.x = Math.PI / 2 - leftArm.rotation.x;
   }
   // GRAVITASI DAN LOMPAT
