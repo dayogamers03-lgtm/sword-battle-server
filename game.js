@@ -369,21 +369,84 @@ function createWeapon(type) {
     grip.position.y = -0.2;
     group.add(grip);
   }
-
   if (type === "sickle") {
-    const shaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.055, 0.055, 0.9, 8),
-      handle
-    );
-    group.add(shaft);
+    const wood = new THREE.MeshStandardMaterial({ color: 0x2b1d17, roughness: 0.85 });
+    const wrap = new THREE.MeshStandardMaterial({ color: 0x5a1218, roughness: 0.8 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xb8902e, metalness: 0.8, roughness: 0.3 });
+    const steel = new THREE.MeshStandardMaterial({
+      color: 0xd5dde8,
+      metalness: 0.9,
+      roughness: 0.2,
+      emissive: 0x3a2a66,
+      emissiveIntensity: 0.35,
+      side: THREE.DoubleSide
+    });
+
+    const TOP = 1.55; // ujung atas tongkat
+
+    // tongkat panjang
+    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.4, 10), wood);
+    staff.position.y = 0.35;
+    group.add(staff);
+
+    // lilitan kain merah di bagian genggaman
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.35, 10), wrap);
+    grip.position.y = 0;
+    group.add(grip);
+
+    // ujung bawah runcing
+    const butt = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.2, 8), gold);
+    butt.position.y = -0.95;
+    butt.rotation.x = Math.PI;
+    group.add(butt);
+
+    // kerah emas penyambung bilah
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.14, 10), gold);
+    collar.position.y = TOP - 0.05;
+    group.add(collar);
+
+    // bilah melengkung (menjauhi badan), tajam di sisi dalam, runcing di ujung
+    const R = 0.8;
+    const side = -1;
+    const cx = 0;
+    const cy = TOP - R;
+    const a0 = Math.PI * 0.58;
+    const a1 = -Math.PI * 0.22;
+    const steps = 28;
+    const outer = [];
+    const inner = [];
+
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const a = a0 + (a1 - a0) * t;
+      const width = 0.24 * Math.pow(1 - t, 0.85) + 0.012;
+
+      outer.push([cx + side * Math.cos(a) * R, cy + Math.sin(a) * R]);
+      inner.push([cx + side * Math.cos(a) * (R - width), cy + Math.sin(a) * (R - width)]);
+    }
+
+    const shape = new THREE.Shape();
+    shape.moveTo(outer[0][0], outer[0][1]);
+    for (const p of outer) shape.lineTo(p[0], p[1]);
+    for (let i = inner.length - 1; i >= 0; i--) shape.lineTo(inner[i][0], inner[i][1]);
+    shape.closePath();
 
     const blade = new THREE.Mesh(
-      new THREE.TorusGeometry(0.35, 0.075, 8, 18, Math.PI),
-      metal
+      new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false }),
+      steel
     );
-    blade.position.set(0, 0.48, 0);
-    blade.rotation.z = Math.PI;
+    blade.position.z = -0.025;
     group.add(blade);
+
+    // punggung bilah (lebih tebal di sisi luar)
+    const spine = new THREE.Mesh(
+      new THREE.TorusGeometry(R, 0.028, 8, 28, Math.abs(a0 - a1) * 0.82),
+      gold
+    );
+    spine.position.set(cx, cy, 0);
+    spine.rotation.z = side === -1 ? Math.PI - a0 : a1;
+    spine.scale.z = 0.8;
+    group.add(spine);
   }
 
   if (type === "bow") {
@@ -468,9 +531,9 @@ function attachEquipment(character, weaponType = equippedWeapon, withShield = ha
   if (weaponType === "sword") {
     weapon.position.set(0, -0.53, 0.16);
     weapon.rotation.set(Math.PI / 2, 0, 0);
-  } else if (weaponType === "sickle") {
-    weapon.position.set(0, -0.53, 0.23);
-    weapon.rotation.set(-0.12, 0, -0.15);
+  }  } else if (weaponType === "sickle") {
+    weapon.position.set(0, -0.53, 0);
+    weapon.rotation.set(Math.PI / 2, 0, 0);
   } else if (weaponType === "bow") {
     weapon.position.set(0, -0.53, 0.23);
     weapon.rotation.set(0, 0, -0.12);
