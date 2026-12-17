@@ -150,7 +150,9 @@ function loadOwnedItems() {
 
 const ownedItems = loadOwnedItems();
 
-let coins = Number(storageGet("chibiCoins", 0)) || 0;
+const isNewPlayer = storageGet("chibiCoins") === null;
+let coins = isNewPlayer ? 5000 : (Number(storageGet("chibiCoins", 0)) || 0);
+if (isNewPlayer) storageSet("chibiCoins", "5000");
 let kills = Number(storageGet("chibiKills", 0)) || 0;
 let level = Number(storageGet("chibiLevel", 1)) || 1;
 let exp = Number(storageGet("chibiExp", 0)) || 0;
@@ -951,32 +953,128 @@ function addAccessory(character, type, model, color) {
     }
   }
 
-  if (type === "hairstyle") {
-    const hairMaterial = new THREE.MeshStandardMaterial({
-      color,
-      roughness: 0.9
+    if (type === "hairstyle") {
+    const hairMat = new THREE.MeshStandardMaterial({
+      color, roughness: 0.85, side: THREE.DoubleSide
     });
+    const hairDark = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(color).multiplyScalar(0.75),
+      roughness: 0.85, side: THREE.DoubleSide
+    });
+    const pink = new THREE.MeshStandardMaterial({ color: 0xff6fa5, roughness: 0.5 });
 
+    const HY = 1.15;  // pusat kepala
+    const HR = 0.74;  // radius rambut
+
+    // titik permukaan kepala (untuk menempel di dahi)
+    const hz = (x, y) =>
+      0.718 * Math.sqrt(Math.max(0.01, 1 - (x * x) / 0.5476 - Math.pow((y - HY) / 0.777, 2)));
+
+    // cangkang rambut mengikuti bentuk kepala
+    const shell = (r, phiStart, phiLen, thetaFrac, mat = hairMat) =>
+      add(
+        new THREE.SphereGeometry(r, 32, 20, phiStart, phiLen, 0, Math.PI * thetaFrac),
+        0, HY, 0, 1, 1.05, 0.97, mat
+      );
+
+    const crown = f => shell(HR, 0, Math.PI * 2, f);                    // atas kepala
+    const sideBack = (r, f) => shell(r, Math.PI * 0.75, Math.PI * 1.5, f); // samping + belakang
+    const bangs = (r, f) => shell(r, Math.PI * 0.2, Math.PI * 0.6, f);     // poni depan
+
+    // ======================================
+    // RAMBUT PRIA PENDEK: cepak, poni berduri, cambang
+    // ======================================
     if (model === "shortMale") {
-      add(new THREE.SphereGeometry(0.73, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.48), 0, 1.42, 0, 1, 1, 1, hairMaterial);
+      crown(0.40);
+      sideBack(HR + 0.015, 0.58);
+      bangs(HR + 0.02, 0.43);
+
+      // duri poni di dahi
+      for (const x of [-0.34, -0.17, 0, 0.17, 0.34]) {
+        const y = 1.43 - Math.abs(x) * 0.15;
+        const spike = add(
+          new THREE.ConeGeometry(0.09, 0.24, 8),
+          x, y, hz(x, y) + 0.02, 1, 1, 1, hairMat
+        );
+        spike.rotation.x = 0.9;
+        spike.rotation.z = -x * 0.8;
+      }
+
+      // cambang
+      for (const s of [-1, 1]) {
+        add(new THREE.CapsuleGeometry(0.05, 0.12, 4, 8), s * 0.69, 1.1, 0.08, 1, 1, 1, hairMat);
+      }
     }
 
+    // ======================================
+    // RAMBUT PRIA PANJANG: sebahu, poni menyamping, ujung bergerigi
+    // ======================================
     if (model === "longMale") {
-      add(new THREE.SphereGeometry(0.73, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), 0, 1.42, 0, 1, 1, 1, hairMaterial);
-      add(new THREE.BoxGeometry(0.25, 0.95, 0.22), -0.5, 0.85, -0.18, 1, 1, 1, hairMaterial);
-      add(new THREE.BoxGeometry(0.25, 0.95, 0.22), 0.5, 0.85, -0.18, 1, 1, 1, hairMaterial);
+      crown(0.40);
+      sideBack(HR + 0.015, 0.66);
+      bangs(HR + 0.02, 0.43);
+
+      // poni miring ke samping
+      const sweep = add(new THREE.SphereGeometry(0.34, 16, 12), 0.2, 1.42, hz(0.2, 1.42) - 0.03, 1.2, 0.5, 0.7, hairMat);
+      sweep.rotation.z = -0.35;
+
+      // massa rambut di belakang sampai bahu
+      add(new THREE.CapsuleGeometry(0.4, 0.35, 6, 14), 0, 0.85, -0.42, 1.1, 1, 0.6, hairMat);
+
+      // ujung bergerigi
+      for (const x of [-0.28, 0, 0.28]) {
+        const tip = add(new THREE.ConeGeometry(0.15, 0.32, 8), x, 0.2, -0.42, 1, 1, 0.6, hairDark);
+        tip.rotation.x = Math.PI;
+      }
+
+      // helai samping di depan telinga
+      for (const s of [-1, 1]) {
+        add(new THREE.CapsuleGeometry(0.08, 0.4, 4, 8), s * 0.66, 0.98, 0.08, 1, 1, 0.9, hairMat);
+      }
     }
 
+    // ======================================
+    // RAMBUT WANITA PENDEK: model bob, poni rata, pita
+    // ======================================
     if (model === "shortFemale") {
-      add(new THREE.SphereGeometry(0.74, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), 0, 1.42, 0, 1, 1, 1, hairMaterial);
-      add(new THREE.SphereGeometry(0.24, 12, 12), -0.55, 1.18, 0.05, 1, 1.3, 1, hairMaterial);
-      add(new THREE.SphereGeometry(0.24, 12, 12), 0.55, 1.18, 0.05, 1, 1.3, 1, hairMaterial);
+      crown(0.40);
+      sideBack(HR + 0.025, 0.70);   // bob menutup sampai dagu
+      bangs(HR + 0.02, 0.43);
+
+      // ujung bob melengkung ke dalam
+      for (const s of [-1, 1]) {
+        add(new THREE.SphereGeometry(0.2, 14, 12), s * 0.62, 0.86, 0.05, 0.8, 0.9, 1, hairMat);
+      }
+      add(new THREE.SphereGeometry(0.3, 16, 12), 0, 0.88, -0.45, 1.5, 0.8, 0.8, hairMat);
+
+      // pita di samping kepala
+      add(new THREE.SphereGeometry(0.1, 12, 12), 0.5, 1.78, 0.3, 1.4, 0.8, 0.6, pink);
+      add(new THREE.SphereGeometry(0.1, 12, 12), 0.74, 1.78, 0.3, 1.4, 0.8, 0.6, pink);
+      add(new THREE.SphereGeometry(0.06, 10, 10), 0.62, 1.78, 0.32, 1, 1, 1, pink);
     }
 
+    // ======================================
+    // RAMBUT WANITA PANJANG: lurus sampai pinggang, helai depan, bando
+    // ======================================
     if (model === "longFemale") {
-      add(new THREE.SphereGeometry(0.74, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), 0, 1.42, 0, 1, 1, 1, hairMaterial);
-      add(new THREE.BoxGeometry(0.3, 1.25, 0.3), -0.52, 0.65, -0.05, 1, 1, 1, hairMaterial);
-      add(new THREE.BoxGeometry(0.3, 1.25, 0.3), 0.52, 0.65, -0.05, 1, 1, 1, hairMaterial);
+      crown(0.40);
+      sideBack(HR + 0.02, 0.64);
+      bangs(HR + 0.02, 0.43);
+
+      // massa rambut panjang di belakang
+      add(new THREE.CapsuleGeometry(0.45, 0.5, 6, 16), 0, 0.5, -0.42, 1.15, 1, 0.55, hairMat);
+
+      // ujung rambut membulat
+      add(new THREE.SphereGeometry(0.3, 14, 12), 0, -0.2, -0.42, 1.6, 0.5, 0.6, hairDark);
+
+      // helai depan jatuh ke bahu
+      for (const s of [-1, 1]) {
+        add(new THREE.CapsuleGeometry(0.11, 0.4, 6, 10), s * 0.62, 0.8, 0.22, 1, 1, 0.8, hairMat);
+      }
+
+      // bando
+      const band = add(new THREE.TorusGeometry(0.74, 0.04, 8, 32, Math.PI), 0, HY + 0.08, 0, 1, 1.05, 0.97, pink);
+      band.rotation.x = 0.35;
     }
   }
 
